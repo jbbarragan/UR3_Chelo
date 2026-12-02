@@ -1,0 +1,202 @@
+UR3 CHELO — PYTHON, RED Y EJECUCIÓN POR EVENTOS
+
+Esta versión trabaja sobre la estación RoboDK del chelo que ya tienes montada.
+Conserva su posición, mesa, cubo y STL. No reconstruye ni cambia las bases.
+Genera la Habanera, referencias quínticas, poses de contacto del disco,
+IK nativa con refinamiento LM, comprobación de colisiones y caché en Python.
+No necesita ejecutar MATLAB. El nombre montar significa planificar y validar
+en la estación existente. Abre el .rdk que ya funcionaba antes de ejecutarlo.
+No es necesario añadir una conexión entre los controladores en RoboDK.
+
+1. INSTALACIÓN EN WINDOWS
+
+Extrae los archivos de este ZIP dentro de tu carpeta UR3_Chelo, junto a STL,
+modelos y los .mat anteriores. No reemplaza tus archivos MATLAB.
+Abre PowerShell en esa carpeta:
+
+  py -m venv .venv
+  .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+
+Python recomendado: 3.10 o posterior. Abre RoboDK y tu estación aceptada.
+Opcional: recupera agarre, giro y orientación del disco del montaje MATLAB:
+
+  .\.venv\Scripts\python.exe chelo.py importar-montaje --archivo montaje_chelo_disco.mat
+
+Se conserva la pose del chelo en RoboDK; este comando solo copia esos cuatro
+parámetros. Si no se importa, se usan los valores visibles en config.json.
+
+  .\.venv\Scripts\python.exe chelo.py montar
+  .\.venv\Scripts\python.exe chelo.py tocar
+
+simular y tocar ejecutan aquí la misma Habanera. tocar reutiliza plan.npz si
+no cambian configuración, código, STL ni referencias de la estación.
+Cerrar/reabrir la estación puede invalidar la caché por los identificadores.
+La validación utiliza el mapa de colisiones activo de tu estación: conserva
+el mapa de la versión MATLAB aceptada, no deshabilites brazos/mesa/chelo.
+Cambios del mapa o de mallas realizados solo dentro de RoboDK pueden no
+quedar reflejados en la firma: vuelve a montar y preparar-real tras editarlos.
+
+2. IP CONFIGURABLES
+
+Edita config.json con direcciones reales, por ejemplo:
+
+  pc_ip:                   192.168.3.100   (REEMPLAZAR por la de tu PC)
+  robots.arco.ip:           192.168.3.76    (CONFIRMAR que corresponde al arco)
+  robots.dedo.ip:           null           (ESCRIBIR la del otro UR3)
+
+No uses la dirección de administración de la antena como dirección del UR.
+En particular, 192.168.3.176 era la antena mencionada en tu configuración.
+La IP destino debe ser la del controlador robot, accesible a través del puente.
+Los nombres de RoboDK se conservan según tu código:
+  rol arco = UR3_DEDO; rol dedo = UR3_ARCO.
+Puedes editar nombre_rdk si cambiaste esos nombres en la estación.
+Verifica físicamente qué controlador/IP mueve cada brazo antes del modo real.
+
+La PC y ambos UR deben tener direcciones únicas en la misma red, normalmente
+192.168.3.xxx con máscara 255.255.255.0. Evita redes de invitados o aislamiento
+de clientes. Los UR se conectan por Ethernet a sus puentes/antenas Wi-Fi.
+La red inalámbrica enlaza esos puentes con la PC; el UR no requiere adaptador
+Wi-Fi USB. Usa un único punto de acceso cercano y evita repetidores/saltos.
+La banda y canal deben seleccionarse midiendo interferencia y latencia local.
+
+Permite en el firewall de la PC TCP entrante:
+  51001 / 51011: eventos y vigilancia del arco.
+  51002 / 51012: eventos y vigilancia del dedo.
+Son configurables. La PC también debe alcanzar TCP 30002 de ambos UR.
+No se abre acceso desde Internet. Los scripts solo aceptan la sesión actual.
+
+3. COORDINACIÓN Y LATENCIA
+
+Las trayectorias completas de ambos robots se envían antes de empezar.
+Cada controlador ejecuta sus servoj con reloj local. NO se envía una muestra
+cada 8 ms por Wi-Fi ni se calcula LM mientras los robots tocan.
+
+Por cada nota hay dos fases:
+  A) Preparación: el dedo se retira, cambia nota y aproxima; el arco se
+     retira/regresa, sin iniciar todavía su carrera transversal.
+  B) Tocar: solo tras READY de ambos se autoriza la carrera del arco.
+     El dedo mantiene la posición de esa nota mientras se ejecuta la carrera.
+
+READY incluye número de fase y se emite en el controlador después de comprobar
+posición articular real y velocidad real durante varios ciclos consecutivos.
+No se considera suficiente haber enviado la orden o terminado un temporizador.
+Los números evitan aceptar confirmaciones antiguas. Los silencios se conservan.
+
+La PC coordina la comunicación lógica entre brazos. No hay enlace socket
+directo dedo->arco. La cadena crítica es dedo->PC->arco, con dos tramos de red.
+Un enlace directo adicional requeriría otra arquitectura/controlador/daemon;
+no se instala software dentro de los UR ni se afirma que esta solución sea
+la latencia mínima físicamente posible. Reduce tráfico y elimina el streaming
+dependiente del Wi-Fi. TCP_NODELAY se activa en los sockets del lado PC;
+no se presupone que pueda configurarse del mismo modo en URScript.
+
+Las barreras pueden alargar la canción si un brazo o la red se retrasan.
+Se prioriza no frotar antes de que el dedo esté listo. No hay simultaneidad
+perfecta, relojes compartidos ni garantía de tiempo real duro por Wi-Fi.
+No se promete una cifra de latencia: latencia_eventos.json registra tiempos
+locales de recepción/despacho y RTT de la vigilancia. El resumen muestra
+p50, p95 y máximo del RTT observado, no latencia unidireccional del movimiento.
+
+4. PREPARAR LA EJECUCIÓN REAL
+
+Completa primero:
+- Las tres IP y roles correctos.
+- masa_kg y cog_m MEDIDOS de cada efector (cog_m respecto a la brida).
+- montaje_real_verificado=true, únicamente tras verificar que las bases,
+  TCP, acoples, geometrías, apoyo e instrumento reales corresponden a RoboDK.
+
+La tolerancia numérica de IK no significa precisión física del instrumento.
+El modelo actual conserva holgura al diapasón: READY confirma posición,
+NO contacto, presión ni afinación. Para tocar de verdad hay que calibrar la
+superficie de contacto/TCP y considerar la fuerza admisible. Un disco rígido
+no adquiere control de fuerza por utilizar este coordinador.
+
+  .\.venv\Scripts\python.exe chelo.py montar
+  .\.venv\Scripts\python.exe chelo.py preparar-real
+
+preparar-real NO envía movimiento al robot físico. Retemporiza las muestras,
+comprueba velocidades/aceleraciones discretas y valida combinaciones de
+posiciones de ambos brazos dentro de cada fase. Esto considera que un brazo
+puede ir adelantado respecto al otro. Puede tardar más que la validación
+sincrónica: hay muchas parejas a comprobar. No relaja las colisiones para
+aceptar una trayectoria. Es una comprobación geométrica muestreada, no una
+prueba formal de todos los estados intermedios ni del error de seguimiento.
+
+Genera validacion_real.json y dos .script de VISTA PREVIA. No ejecutes esos
+.script sueltos: contienen un identificador de sesión de demostración; real
+los regenera con la sesión vigente y los envía cuando los servidores están listos.
+
+Se imprimen las articulaciones iniciales de ambos brazos en grados.
+Coloca cada brazo físicamente en esa postura usando un procedimiento de
+aproximación comprobado. El programa NO hace una aproximación automática:
+si la posición/velocidad inicial no coincide, el controlador rechaza el inicio.
+Asegúrate también de no tener otro programa controlando los mismos robots.
+El firmware debe permitir URScript a través de 30002; verifica estas funciones
+en tu versión de PolyScope (UR3 CB3 y UR3e no tienen el mismo ciclo de control).
+
+  .\.venv\Scripts\python.exe chelo.py real
+
+Este comando SÍ envía los programas de movimiento a los dos controladores.
+Solo se ejecuta después de preparar-real y con firma vigente de la escena.
+El ciclo servo se configura inicialmente a 0.008 s, sin asumir 500 Hz en CB3.
+La escala_tiempo_real inicial es 2.0: se ejecutan las fases al doble de duración.
+Para acercarse al tempo original puede bajarse hacia 1.0, pero cambiarla exige
+volver a montar y preparar-real; la verificación de límites puede rechazarla.
+No subas gain o bajes lookahead indiscriminadamente para compensar el Wi-Fi.
+
+Para repetir real, los brazos deben volver a sus posturas iniciales con una
+aproximación comprobada; aquí no se teletransportan como en la simulación.
+No hace falta volver a planificar si configuración y estación son las mismas.
+
+5. PÉRDIDA DE COMUNICACIÓN
+
+Conexiones TCP persistentes separadas para eventos y vigilancia.
+La PC intercambia un heartbeat con cada controlador cada 50 ms; el programa
+URScript dispone de un hilo que exige mensajes con secuencia creciente.
+Si no llegan en 300 ms nominales, el programa hace halt. Si la PC pierde un
+brazo, cierra las conexiones de ambos: el otro también interrumpe por su
+vigilancia. Ctrl+C cierra las conexiones mediante finally.
+
+No es un paro de seguridad certificado ni un E-stop. El plazo nominal puede
+verse afectado por la planificación del controlador y la red. Un fallo de
+Wi-Fi no puede garantizar que ambos paren en el mismo instante. Conserva los
+paros de emergencia y límites de seguridad físicos de la instalación.
+
+6. MATEMÁTICAS Y DIFERENCIAS CON MATLAB
+
+Se conserva s(u)=10u^3-15u^4+6u^5 para retirada, cambio de nota y carrera.
+En Python se incluye el DH estándar del ZIP en cinematica.dh. Dado que tus
+robots reportaron que ese DH no coincide, el planificador usa SolveFK del
+modelo RoboDK como función de evaluación y SolveIK como semilla; el refinador
+LM se limita a cuatro iteraciones remotas, como en la corrección R27.1.
+Resuelve (J'J+lambda*D)dq=-J'e, con residual [error_mm/100; log(Rd R')].
+La geometría del disco sigue siendo elipsoide 55,55,15 mm y TCP en su centro.
+La duración de las fases se muestrea con un punto exactamente en u=0.30 para
+que el arco no inicie su carrera antes de la confirmación del dedo.
+En el controlador se interpola la secuencia articular calculada en el PC;
+no se implementa allí la cinemática inversa ni un servo de fuerza.
+
+Esta versión busca ramas articulares manteniendo fijo el montaje aceptado.
+No repite la búsqueda MATLAB de 15 posiciones del chelo/200 variantes de
+agarre. Si se modifica la geometría, ajusta el montaje en RoboDK y vuelve a
+planificar. Mantiene el escenario existente para evitar alterar lo que ya funciona.
+
+7. PRUEBAS Y LÍMITES DE ESTA ENTREGA
+
+Incluye test_sin_robots.py: quíntico, continuidad de fases, contacto del disco,
+generación de comandos, barrera de nota y fallo de vigilancia con sockets
+locales. Ejecutar:
+  .\.venv\Scripts\python.exe -m unittest -v test_sin_robots.py
+
+Estas pruebas no mueven robots. No se ha probado esta entrega en tu RoboDK,
+en URSim ni en controladores físicos. Los scripts residentes deben ensayarse
+en URSim de la misma versión de PolyScope y después a baja velocidad en la
+instalación. La firma de validación es un control de consistencia, no una
+certificación de que el montaje físico es seguro.
+
+Fuentes primarias consultadas:
+https://robodk.com/doc/en/PythonAPI/robodk.html
+https://www.universal-robots.com/articles/ur/programming/servoj-command/
+https://www.universal-robots.com/articles/ur/programming/trajectory-improvements-for-servoj/
+https://docs.universal-robots.com/tutorials/communication-protocol-tutorials/rtde-guide.html
+La coordinación implementada usa sockets URScript; no requiere RTDE ni ROS.

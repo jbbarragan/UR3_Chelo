@@ -1,0 +1,28 @@
+{
+  "pc_ip": "192.168.3.100",
+  "robots": {
+    "arco": {"ip": "192.168.3.76", "nombre_rdk": "UR3_DEDO", "puerto_eventos": 51001, "puerto_watchdog": 51011, "masa_kg": null, "cog_m": [0, 0, 0]},
+    "dedo": {"ip": null, "nombre_rdk": "UR3_ARCO", "puerto_eventos": 51002, "puerto_watchdog": 51012, "masa_kg": null, "cog_m": [0, 0, 0]}
+  },
+  "montaje_real_verificado": false,
+  "beta_disco_deg": 75,
+  "azimut_disco_deg": 0,
+  "agarre_mm": 360,
+  "giro_arco_deg": 0,
+  "bpm": 66,
+  "dt_plan_s": 0.02,
+  "dt_servo_s": 0.008,
+  "escala_tiempo_real": 2.0,
+  "tolerancia_posicion_deg": 0.25,
+  "tolerancia_velocidad_rad_s": 0.02,
+  "estabilidad_ciclos": 3,
+  "watchdog_s": 0.3,
+  "heartbeat_s": 0.05,
+  "timeout_fase_s": 10,
+  "lookahead_s": 0.1,
+  "gain": 300,
+  "max_velocidad_rad_s": 0.5,
+  "max_aceleracion_rad_s2": 2.0,
+  "carpeta_modelos": "modelos",
+  "carpeta_stl": "STL"
+}

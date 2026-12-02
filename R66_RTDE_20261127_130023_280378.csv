@@ -1,0 +1,1 @@
+host_iso,event,robot,ip,controller_s,robot_mode,safety_mode,q_deg,target_q_deg,command_deg,qd_rad_s,current_A,speed_scaling,target_speed_fraction,detail

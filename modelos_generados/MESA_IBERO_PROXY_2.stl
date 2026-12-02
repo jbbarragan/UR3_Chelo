@@ -1,0 +1,422 @@
+solid mesa
+facet normal 0 0 -1
+ outer loop
+ vertex -300 -440 -35
+ vertex 300 60 -35
+ vertex 300 -440 -35
+ endloop
+endfacet
+facet normal 0 0 -1
+ outer loop
+ vertex -300 -440 -35
+ vertex -300 60 -35
+ vertex 300 60 -35
+ endloop
+endfacet
+facet normal 0 0 1
+ outer loop
+ vertex -300 -440 0
+ vertex 300 -440 0
+ vertex 300 60 0
+ endloop
+endfacet
+facet normal 0 0 1
+ outer loop
+ vertex -300 -440 0
+ vertex 300 60 0
+ vertex -300 60 0
+ endloop
+endfacet
+facet normal 0 -1 0
+ outer loop
+ vertex -300 -440 -35
+ vertex 300 -440 -35
+ vertex 300 -440 0
+ endloop
+endfacet
+facet normal 0 -1 0
+ outer loop
+ vertex -300 -440 -35
+ vertex 300 -440 0
+ vertex -300 -440 0
+ endloop
+endfacet
+facet normal 1 0 0
+ outer loop
+ vertex 300 -440 -35
+ vertex 300 60 -35
+ vertex 300 60 0
+ endloop
+endfacet
+facet normal 1 0 0
+ outer loop
+ vertex 300 -440 -35
+ vertex 300 60 0
+ vertex 300 -440 0
+ endloop
+endfacet
+facet normal 0 1 0
+ outer loop
+ vertex 300 60 -35
+ vertex -300 60 -35
+ vertex -300 60 0
+ endloop
+endfacet
+facet normal 0 1 -0
+ outer loop
+ vertex 300 60 -35
+ vertex -300 60 0
+ vertex 300 60 0
+ endloop
+endfacet
+facet normal -1 0 0
+ outer loop
+ vertex -300 60 -35
+ vertex -300 -440 -35
+ vertex -300 -440 0
+ endloop
+endfacet
+facet normal -1 0 0
+ outer loop
+ vertex -300 60 -35
+ vertex -300 -440 0
+ vertex -300 60 0
+ endloop
+endfacet
+facet normal 0 0 -1
+ outer loop
+ vertex -270 -410 -750
+ vertex -230 -370 -750
+ vertex -230 -410 -750
+ endloop
+endfacet
+facet normal 0 0 -1
+ outer loop
+ vertex -270 -410 -750
+ vertex -270 -370 -750
+ vertex -230 -370 -750
+ endloop
+endfacet
+facet normal 0 0 1
+ outer loop
+ vertex -270 -410 -35
+ vertex -230 -410 -35
+ vertex -230 -370 -35
+ endloop
+endfacet
+facet normal 0 0 1
+ outer loop
+ vertex -270 -410 -35
+ vertex -230 -370 -35
+ vertex -270 -370 -35
+ endloop
+endfacet
+facet normal 0 -1 0
+ outer loop
+ vertex -270 -410 -750
+ vertex -230 -410 -750
+ vertex -230 -410 -35
+ endloop
+endfacet
+facet normal 0 -1 0
+ outer loop
+ vertex -270 -410 -750
+ vertex -230 -410 -35
+ vertex -270 -410 -35
+ endloop
+endfacet
+facet normal 1 0 0
+ outer loop
+ vertex -230 -410 -750
+ vertex -230 -370 -750
+ vertex -230 -370 -35
+ endloop
+endfacet
+facet normal 1 0 0
+ outer loop
+ vertex -230 -410 -750
+ vertex -230 -370 -35
+ vertex -230 -410 -35
+ endloop
+endfacet
+facet normal 0 1 0
+ outer loop
+ vertex -230 -370 -750
+ vertex -270 -370 -750
+ vertex -270 -370 -35
+ endloop
+endfacet
+facet normal 0 1 -0
+ outer loop
+ vertex -230 -370 -750
+ vertex -270 -370 -35
+ vertex -230 -370 -35
+ endloop
+endfacet
+facet normal -1 0 0
+ outer loop
+ vertex -270 -370 -750
+ vertex -270 -410 -750
+ vertex -270 -410 -35
+ endloop
+endfacet
+facet normal -1 0 0
+ outer loop
+ vertex -270 -370 -750
+ vertex -270 -410 -35
+ vertex -270 -370 -35
+ endloop
+endfacet
+facet normal 0 0 -1
+ outer loop
+ vertex -270 -10 -750
+ vertex -230 30 -750
+ vertex -230 -10 -750
+ endloop
+endfacet
+facet normal 0 0 -1
+ outer loop
+ vertex -270 -10 -750
+ vertex -270 30 -750
+ vertex -230 30 -750
+ endloop
+endfacet
+facet normal 0 0 1
+ outer loop
+ vertex -270 -10 -35
+ vertex -230 -10 -35
+ vertex -230 30 -35
+ endloop
+endfacet
+facet normal 0 0 1
+ outer loop
+ vertex -270 -10 -35
+ vertex -230 30 -35
+ vertex -270 30 -35
+ endloop
+endfacet
+facet normal 0 -1 0
+ outer loop
+ vertex -270 -10 -750
+ vertex -230 -10 -750
+ vertex -230 -10 -35
+ endloop
+endfacet
+facet normal 0 -1 0
+ outer loop
+ vertex -270 -10 -750
+ vertex -230 -10 -35
+ vertex -270 -10 -35
+ endloop
+endfacet
+facet normal 1 0 0
+ outer loop
+ vertex -230 -10 -750
+ vertex -230 30 -750
+ vertex -230 30 -35
+ endloop
+endfacet
+facet normal 1 0 0
+ outer loop
+ vertex -230 -10 -750
+ vertex -230 30 -35
+ vertex -230 -10 -35
+ endloop
+endfacet
+facet normal 0 1 0
+ outer loop
+ vertex -230 30 -750
+ vertex -270 30 -750
+ vertex -270 30 -35
+ endloop
+endfacet
+facet normal 0 1 -0
+ outer loop
+ vertex -230 30 -750
+ vertex -270 30 -35
+ vertex -230 30 -35
+ endloop
+endfacet
+facet normal -1 0 0
+ outer loop
+ vertex -270 30 -750
+ vertex -270 -10 -750
+ vertex -270 -10 -35
+ endloop
+endfacet
+facet normal -1 0 0
+ outer loop
+ vertex -270 30 -750
+ vertex -270 -10 -35
+ vertex -270 30 -35
+ endloop
+endfacet
+facet normal 0 0 -1
+ outer loop
+ vertex 230 -410 -750
+ vertex 270 -370 -750
+ vertex 270 -410 -750
+ endloop
+endfacet
+facet normal 0 0 -1
+ outer loop
+ vertex 230 -410 -750
+ vertex 230 -370 -750
+ vertex 270 -370 -750
+ endloop
+endfacet
+facet normal 0 0 1
+ outer loop
+ vertex 230 -410 -35
+ vertex 270 -410 -35
+ vertex 270 -370 -35
+ endloop
+endfacet
+facet normal 0 0 1
+ outer loop
+ vertex 230 -410 -35
+ vertex 270 -370 -35
+ vertex 230 -370 -35
+ endloop
+endfacet
+facet normal 0 -1 0
+ outer loop
+ vertex 230 -410 -750
+ vertex 270 -410 -750
+ vertex 270 -410 -35
+ endloop
+endfacet
+facet normal 0 -1 0
+ outer loop
+ vertex 230 -410 -750
+ vertex 270 -410 -35
+ vertex 230 -410 -35
+ endloop
+endfacet
+facet normal 1 0 0
+ outer loop
+ vertex 270 -410 -750
+ vertex 270 -370 -750
+ vertex 270 -370 -35
+ endloop
+endfacet
+facet normal 1 0 0
+ outer loop
+ vertex 270 -410 -750
+ vertex 270 -370 -35
+ vertex 270 -410 -35
+ endloop
+endfacet
+facet normal 0 1 0
+ outer loop
+ vertex 270 -370 -750
+ vertex 230 -370 -750
+ vertex 230 -370 -35
+ endloop
+endfacet
+facet normal 0 1 -0
+ outer loop
+ vertex 270 -370 -750
+ vertex 230 -370 -35
+ vertex 270 -370 -35
+ endloop
+endfacet
+facet normal -1 0 0
+ outer loop
+ vertex 230 -370 -750
+ vertex 230 -410 -750
+ vertex 230 -410 -35
+ endloop
+endfacet
+facet normal -1 0 0
+ outer loop
+ vertex 230 -370 -750
+ vertex 230 -410 -35
+ vertex 230 -370 -35
+ endloop
+endfacet
+facet normal 0 0 -1
+ outer loop
+ vertex 230 -10 -750
+ vertex 270 30 -750
+ vertex 270 -10 -750
+ endloop
+endfacet
+facet normal 0 0 -1
+ outer loop
+ vertex 230 -10 -750
+ vertex 230 30 -750
+ vertex 270 30 -750
+ endloop
+endfacet
+facet normal 0 0 1
+ outer loop
+ vertex 230 -10 -35
+ vertex 270 -10 -35
+ vertex 270 30 -35
+ endloop
+endfacet
+facet normal 0 0 1
+ outer loop
+ vertex 230 -10 -35
+ vertex 270 30 -35
+ vertex 230 30 -35
+ endloop
+endfacet
+facet normal 0 -1 0
+ outer loop
+ vertex 230 -10 -750
+ vertex 270 -10 -750
+ vertex 270 -10 -35
+ endloop
+endfacet
+facet normal 0 -1 0
+ outer loop
+ vertex 230 -10 -750
+ vertex 270 -10 -35
+ vertex 230 -10 -35
+ endloop
+endfacet
+facet normal 1 0 0
+ outer loop
+ vertex 270 -10 -750
+ vertex 270 30 -750
+ vertex 270 30 -35
+ endloop
+endfacet
+facet normal 1 0 0
+ outer loop
+ vertex 270 -10 -750
+ vertex 270 30 -35
+ vertex 270 -10 -35
+ endloop
+endfacet
+facet normal 0 1 0
+ outer loop
+ vertex 270 30 -750
+ vertex 230 30 -750
+ vertex 230 30 -35
+ endloop
+endfacet
+facet normal 0 1 -0
+ outer loop
+ vertex 270 30 -750
+ vertex 230 30 -35
+ vertex 270 30 -35
+ endloop
+endfacet
+facet normal -1 0 0
+ outer loop
+ vertex 230 30 -750
+ vertex 230 -10 -750
+ vertex 230 -10 -35
+ endloop
+endfacet
+facet normal -1 0 0
+ outer loop
+ vertex 230 30 -750
+ vertex 230 -10 -35
+ vertex 230 30 -35
+ endloop
+endfacet
+endsolid mesa

@@ -1,0 +1,36 @@
+STL: 250 muestras. ARCO=UR3_DEDO; DEDO=UR3_ARCO; bases 1000 mm.
+Montaje 1/1: origen [200.0 850.0 0.0] mm; pica Z=0.0 mm.
+Arco 1/150: agarre 332 mm; giro 0 grados. Chelo fijo con esta inclinacion.
+  Disco beta 75.0; azimut 0.0 grados.
+  Brida arco / base [322.5 382.6 154.7] mm; distancia 523.7 mm.
+    Rama de disco sin camino continuo, muestra 77: Salto de rama/singularidad: la junta 6 salta 180.0 grados en una muestra.
+    Rama de disco sin camino continuo, muestra 77: Salto de rama/singularidad: la junta 6 salta 180.0 grados en una muestra.
+  Ramas con camino cinematico completo: arco 1/1, disco 4/6.
+  Ramas 1/1 y 2/6.
+    Pre-chequeo grueso: colision en muestra 103: UR3_ARCO, CHELO_CUERPO
+  Ramas 1/1 y 4/6.
+    Pre-chequeo grueso: colision en muestra 1: UR3_ARCO, UR3_ARCO, CHELO_CUERPO
+  Ramas 1/1 y 5/6.
+    Pre-chequeo grueso: colision en muestra 1: UR3_ARCO, CHELO_CUERPO
+  Ramas 1/1 y 6/6.
+Montaje 1/1, variante 1/150, ramas 1/6: muestra 1/250.
+Montaje 1/1, variante 1/150, ramas 1/6: muestra 26/250.
+Montaje 1/1, variante 1/150, ramas 1/6: muestra 41/250.
+Montaje 1/1, variante 1/150, ramas 1/6: muestra 56/250.
+Montaje 1/1, variante 1/150, ramas 1/6: muestra 73/250.
+Montaje 1/1, variante 1/150, ramas 1/6: muestra 86/250.
+Montaje 1/1, variante 1/150, ramas 1/6: muestra 99/250.
+Montaje 1/1, variante 1/150, ramas 1/6: muestra 104/250.
+Montaje 1/1, variante 1/150, ramas 1/6: muestra 118/250.
+Montaje 1/1, variante 1/150, ramas 1/6: muestra 131/250.
+Montaje 1/1, variante 1/150, ramas 1/6: muestra 143/250.
+Montaje 1/1, variante 1/150, ramas 1/6: muestra 159/250.
+Montaje 1/1, variante 1/150, ramas 1/6: muestra 175/250.
+Montaje 1/1, variante 1/150, ramas 1/6: muestra 186/250.
+Montaje 1/1, variante 1/150, ramas 1/6: muestra 210/250.
+Montaje 1/1, variante 1/150, ramas 1/6: muestra 234/250.
+Inicio 'cancion': tramo previo 0 muestras (0.0 s) + cancion.
+ACEPTADA: 250 muestras y subpasos de hasta 1 grado, segun mapa activo.
+Elevacion aceptada de la pica: 0.0 mm.
+Origen aceptado [200.000 850.000 0.000] mm.
+Inclinacion aceptada: 22.1 grados desde la vertical.

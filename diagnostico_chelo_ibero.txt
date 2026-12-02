@@ -1,0 +1,10 @@
+Bases: misma cota 0.000, separacion 1100.000 mm.
+Tableros proxy modelados: 0; no hay modelo de patas/ruedas.
+Intento 1, objetivo 1, interpolacion 0.0000: IBERO_ARCO; IBERO_chelo_diapason; 
+Intento 2, objetivo 1, interpolacion 0.0000: IBERO_ARCO; IBERO_chelo_diapason; 
+Intento 3, objetivo 1, interpolacion 0.0000: IBERO_ARCO; IBERO_chelo_diapason; 
+Intento 4, objetivo 1, interpolacion 0.0000: IBERO_ARCO; IBERO_chelo_diapason; 
+Intento 5, objetivo 1, interpolacion 0.0000: IBERO_ARCO; IBERO_chelo_diapason; 
+Intento 6, objetivo 1, interpolacion 0.0000: IBERO_ARCO; IBERO_chelo_diapason; 
+Intento 7, objetivo 1, interpolacion 0.0000: IBERO_ARCO; IBERO_chelo_diapason; 
+Intento 8, objetivo 1, interpolacion 0.0000: IBERO_ARCO; IBERO_chelo_diapason; 
