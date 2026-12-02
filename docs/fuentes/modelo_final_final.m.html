@@ -1,0 +1,437 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>modelo_final_final.m</title><style>body{margin:32px;background:#f6f4ef;color:#222;font:14px monospace}a{color:#796347}pre{line-height:1.6}.line{display:block}.line:target{background:#ead4a9}</style><a href="../index.html">← Reporte</a><h1>modelo_final_final.m</h1><pre><span class="line" id="L1"><a href="#L1">0001</a> function modelo_final_final(modo, contacto)</span>
+<span class="line" id="L2"><a href="#L2">0002</a> if nargin==0, modo=&#x27;montar&#x27;; end</span>
+<span class="line" id="L3"><a href="#L3">0003</a> if nargin&lt;2, contacto=&#x27;borde&#x27;; end</span>
+<span class="line" id="L4"><a href="#L4">0004</a> assert(any(strcmpi(modo,{&#x27;montar&#x27;,&#x27;tocar&#x27;,&#x27;planificar&#x27;})), &#x27;Solo montar, planificar (visualizar HOME guardado) o tocar.&#x27;);</span>
+<span class="line" id="L5"><a href="#L5">0005</a> root=fileparts(mfilename(&#x27;fullpath&#x27;));</span>
+<span class="line" id="L6"><a href="#L6">0006</a> archivo=fullfile(root,&#x27;trayectoria_verificada.mat&#x27;);</span>
+<span class="line" id="L7"><a href="#L7">0007</a> assert(isfile(archivo),&#x27;Falta trayectoria_verificada.mat original. No se calculara otra trayectoria.&#x27;);</span>
+<span class="line" id="L8"><a href="#L8">0008</a> D=load(archivo);</span>
+<span class="line" id="L9"><a href="#L9">0009</a> assert(all(isfield(D,{&#x27;QB&#x27;,&#x27;QF&#x27;,&#x27;dt&#x27;,&#x27;Hcelda&#x27;,&#x27;beta_disco_deg&#x27;})), &#x27;MAT incompleto.&#x27;);</span>
+<span class="line" id="L10"><a href="#L10">0010</a> QB=D.QB; QF=D.QF; dt=D.dt; Hcelda=D.Hcelda;</span>
+<span class="line" id="L11"><a href="#L11">0011</a> assert(size(QB,1)==6 &amp;&amp; isequal(size(QB),size(QF)) &amp;&amp; size(QB,2)&gt;=2 &amp;&amp; all(isfinite([QB(:);QF(:)])), &#x27;Trayectoria invalida.&#x27;);</span>
+<span class="line" id="L12"><a href="#L12">0012</a> assert(isscalar(dt) &amp;&amp; isfinite(dt) &amp;&amp; dt&gt;0 &amp;&amp; isequal(size(Hcelda),[4 4]) &amp;&amp; all(isfinite(Hcelda(:))), &#x27;Tiempo o montaje invalido.&#x27;);</span>
+<span class="line" id="L13"><a href="#L13">0013</a> if isnumeric(contacto), beta=contacto; elseif strcmpi(contacto,&#x27;borde&#x27;), beta=75; elseif strcmpi(contacto,&#x27;panza&#x27;), beta=0; else, error(&#x27;Contacto invalido.&#x27;); end</span>
+<span class="line" id="L14"><a href="#L14">0014</a> assert(isequal(beta,D.beta_disco_deg),&#x27;El contacto solicitado no coincide con el guardado.&#x27;);</span>
+<span class="line" id="L15"><a href="#L15">0015</a> archivoHome=fullfile(root,&#x27;trayectoria_home_verificada.mat&#x27;);</span>
+<span class="line" id="L16"><a href="#L16">0016</a> assert(isfile(archivoHome),&#x27;Falta MAT HOME validado por R43.&#x27;);</span>
+<span class="line" id="L17"><a href="#L17">0017</a>         datosHome=load(archivoHome);</span>
+<span class="line" id="L18"><a href="#L18">0018</a>         assert(all(isfield(datosHome,{&#x27;QBhome&#x27;,&#x27;QFhome&#x27;,&#x27;QB&#x27;,&#x27;QF&#x27;,&#x27;QBtotal&#x27;,&#x27;QFtotal&#x27;,&#x27;dt&#x27;,&#x27;Hcelda&#x27;,&#x27;beta_disco_deg&#x27;})), &#x27;MAT HOME incompleto.&#x27;);</span>
+<span class="line" id="L19"><a href="#L19">0019</a>         assert(isequal(datosHome.QB,D.QB) &amp;&amp; isequal(datosHome.QF,D.QF) &amp;&amp; isequal(datosHome.dt,D.dt) &amp;&amp; ...</span>
+<span class="line" id="L20"><a href="#L20">0020</a>             isequal(datosHome.beta_disco_deg,beta) &amp;&amp; norm(datosHome.Hcelda-D.Hcelda,&#x27;fro&#x27;)&lt;1e-6, &#x27;HOME no corresponde a la cancion guardada.&#x27;);</span>
+<span class="line" id="L21"><a href="#L21">0021</a>         assert(size(datosHome.QBhome,1)==6 &amp;&amp; size(datosHome.QBhome,2)&gt;=2 &amp;&amp; isequal(size(datosHome.QBhome),size(datosHome.QFhome)) &amp;&amp; ...</span>
+<span class="line" id="L22"><a href="#L22">0022</a>             all(isfinite([datosHome.QBhome(:);datosHome.QFhome(:)])), &#x27;HOME invalido.&#x27;);</span>
+<span class="line" id="L23"><a href="#L23">0023</a>         assert(isequal(datosHome.QBhome(:,end),D.QB(:,1)) &amp;&amp; isequal(datosHome.QFhome(:,end),D.QF(:,1)) &amp;&amp; ...</span>
+<span class="line" id="L24"><a href="#L24">0024</a>             isequal(datosHome.QBtotal,[datosHome.QBhome(:,1:end-1) D.QB]) &amp;&amp; isequal(datosHome.QFtotal,[datosHome.QFhome(:,1:end-1) D.QF]), &#x27;Union HOME/cancion invalida.&#x27;);</span>
+<span class="line" id="L25"><a href="#L25">0025</a> </span>
+<span class="line" id="L26"><a href="#L26">0026</a> assert(exist(&#x27;Robolink&#x27;,&#x27;class&#x27;)==8,&#x27;Agrega API/Matlab al path.&#x27;);</span>
+<span class="line" id="L27"><a href="#L27">0027</a> RDK=Robolink; RDK.setRunMode(1);</span>
+<span class="line" id="L28"><a href="#L28">0028</a> station=RDK.ActiveStation();</span>
+<span class="line" id="L29"><a href="#L29">0029</a> r1=RDK.Item(&#x27;UR3_ARCO&#x27;,2); r2=RDK.Item(&#x27;UR3_DEDO&#x27;,2);</span>
+<span class="line" id="L30"><a href="#L30">0030</a> assert(r1.Valid() &amp;&amp; r2.Valid(),&#x27;Importa los dos UR3 originales.&#x27;);</span>
+<span class="line" id="L31"><a href="#L31">0031</a> if ~strcmpi(modo,&#x27;montar&#x27;)</span>
+<span class="line" id="L32"><a href="#L32">0032</a>         bow=r2; finger=r1;</span>
+<span class="line" id="L33"><a href="#L33">0033</a>         world=RDK.Item(&#x27;CELDA_CHELO&#x27;,3);</span>
+<span class="line" id="L34"><a href="#L34">0034</a>         assert(world.Valid() &amp;&amp; norm(world.PoseAbs()-datosHome.Hcelda,&#x27;fro&#x27;)&lt;1e-4,&#x27;Escena distinta: ejecuta montar primero.&#x27;);</span>
+<span class="line" id="L35"><a href="#L35">0035</a>         assert(norm(bow.PoseAbs()-T([-400 380 800]),&#x27;fro&#x27;)&lt;1e-4 &amp;&amp; norm(finger.PoseAbs()-T([600 380 800]),&#x27;fro&#x27;)&lt;1e-4,&#x27;Bases distintas del montaje.&#x27;);</span>
+<span class="line" id="L36"><a href="#L36">0036</a>         Htcp=T([0 0 130.4]); psi=-139;</span>
+<span class="line" id="L37"><a href="#L37">0037</a>         Htcp(1:3,1:3)=[cosd(psi) -sind(psi) 0; sind(psi) cosd(psi) 0; 0 0 1];</span>
+<span class="line" id="L38"><a href="#L38">0038</a>         assert(norm(bow.PoseTool()-Htcp,&#x27;fro&#x27;)&lt;1e-4 &amp;&amp; norm(finger.PoseTool()-T([0 0 69]),&#x27;fro&#x27;)&lt;1e-4,&#x27;TCP distintos del montaje.&#x27;);</span>
+<span class="line" id="L39"><a href="#L39">0039</a>         for nombre={&#x27;CHELO_CUERPO&#x27;,&#x27;CHELO_DIAPASON&#x27;,&#x27;CHELO_CUERDAS&#x27;,&#x27;CHELO_DETALLES&#x27;,&#x27;CHELO_PICA&#x27;,&#x27;ARCO_GEOMETRIA&#x27;,&#x27;DEDO_GEOMETRIA&#x27;,&#x27;MESA_TABLA&#x27;,&#x27;SUELO_CHELO&#x27;}</span>
+<span class="line" id="L40"><a href="#L40">0040</a>             objeto=RDK.Item(nombre{1},5); assert(objeto.Valid(),&#x27;Falta %s: ejecuta montar.&#x27;,nombre{1});</span>
+<span class="line" id="L41"><a href="#L41">0041</a>         end</span>
+<span class="line" id="L42"><a href="#L42">0042</a>     nHome=size(datosHome.QBhome,2);</span>
+<span class="line" id="L43"><a href="#L43">0043</a>     if strcmpi(modo,&#x27;planificar&#x27;)</span>
+<span class="line" id="L44"><a href="#L44">0044</a>         reproducirHome(datosHome.QBhome,datosHome.QFhome,datosHome.dt,nHome);</span>
+<span class="line" id="L45"><a href="#L45">0045</a>     else</span>
+<span class="line" id="L46"><a href="#L46">0046</a>         reproducirHome(datosHome.QBtotal,datosHome.QFtotal,datosHome.dt,nHome);</span>
+<span class="line" id="L47"><a href="#L47">0047</a>     end</span>
+<span class="line" id="L48"><a href="#L48">0048</a>     return</span>
+<span class="line" id="L49"><a href="#L49">0049</a> end</span>
+<span class="line" id="L50"><a href="#L50">0050</a>     altura_bases_mm   = 800;      % cara superior de la tabla</span>
+<span class="line" id="L51"><a href="#L51">0051</a>     separacion_bases_mm = 1000;    % distancia entre los UR</span>
+<span class="line" id="L52"><a href="#L52">0052</a>     xMedio = 100; yBases = 380;   % punto medio de las bases en la estacion</span>
+<span class="line" id="L53"><a href="#L53">0053</a>     pR1 = [xMedio+separacion_bases_mm/2 yBases altura_bases_mm];  % UR3_ARCO  (+X)</span>
+<span class="line" id="L54"><a href="#L54">0054</a>     pR2 = [xMedio-separacion_bases_mm/2 yBases altura_bases_mm];  % UR3_DEDO  (-X)</span>
+<span class="line" id="L55"><a href="#L55">0055</a>     % Los STL son los generados por el montaje R38 original.</span>
+<span class="line" id="L56"><a href="#L56">0056</a>     % No se regeneran ni se modifican en este programa.</span>
+<span class="line" id="L57"><a href="#L57">0057</a>     archivos={&#x27;chelo_cuerpo.stl&#x27;,&#x27;chelo_diapason.stl&#x27;,&#x27;chelo_cuerdas.stl&#x27;, ...</span>
+<span class="line" id="L58"><a href="#L58">0058</a>         &#x27;chelo_detalles.stl&#x27;,&#x27;chelo_pica.stl&#x27;,&#x27;arco_ensamblado_tcp.stl&#x27;, ...</span>
+<span class="line" id="L59"><a href="#L59">0059</a>         &#x27;dedo_stl_tcp.stl&#x27;,&#x27;mesa_tabla.stl&#x27;,&#x27;suelo_chelo.stl&#x27;};</span>
+<span class="line" id="L60"><a href="#L60">0060</a>     for i=1:numel(archivos)</span>
+<span class="line" id="L61"><a href="#L61">0061</a>         assert(isfile(fullfile(root,&#x27;modelos&#x27;,archivos{i})), ...</span>
+<span class="line" id="L62"><a href="#L62">0062</a>             &#x27;Falta el STL original: %s&#x27;,archivos{i});</span>
+<span class="line" id="L63"><a href="#L63">0063</a>     end</span>
+<span class="line" id="L64"><a href="#L64">0064</a>     bow=r2; finger=r1;</span>
+<span class="line" id="L65"><a href="#L65">0065</a>     fijo=RDK.Item(&#x27;BASES_IBERO_FIJAS&#x27;,3);</span>
+<span class="line" id="L66"><a href="#L66">0066</a>     if ~fijo.Valid(), fijo=RDK.AddFrame(&#x27;BASES_IBERO_FIJAS&#x27;,station); end</span>
+<span class="line" id="L67"><a href="#L67">0067</a>     fijo.setParent(station); fijo.setPoseAbs(eye(4));</span>
+<span class="line" id="L68"><a href="#L68">0068</a> </span>
+<span class="line" id="L69"><a href="#L69">0069</a>     world=RDK.Item(&#x27;CELDA_CHELO&#x27;,3);</span>
+<span class="line" id="L70"><a href="#L70">0070</a>     if ~world.Valid(), world=RDK.AddFrame(&#x27;CELDA_CHELO&#x27;,station); end</span>
+<span class="line" id="L71"><a href="#L71">0071</a>     world.setParent(station);</span>
+<span class="line" id="L72"><a href="#L72">0072</a>     world.setPoseAbs(Hcelda);</span>
+<span class="line" id="L73"><a href="#L73">0073</a> </span>
+<span class="line" id="L74"><a href="#L74">0074</a>     placebase(r1,&#x27;BASE_ARCO&#x27;,T(pR1));</span>
+<span class="line" id="L75"><a href="#L75">0075</a>     placebase(r2,&#x27;BASE_DEDO&#x27;,T(pR2));</span>
+<span class="line" id="L76"><a href="#L76">0076</a>     verificarBases();</span>
+<span class="line" id="L77"><a href="#L77">0077</a>     bow.setPoseFrame(world); finger.setPoseFrame(world);</span>
+<span class="line" id="L78"><a href="#L78">0078</a>     tabla_ancho_mm=600; tabla_borde_mm=80; tabla_espesor_mm=40; tabla_largo_mm=2000;</span>
+<span class="line" id="L79"><a href="#L79">0079</a>     xTabla = (pR1(1)+pR2(1))/2;</span>
+<span class="line" id="L80"><a href="#L80">0080</a>     yBorde = max(pR1(2),pR2(2)) + tabla_borde_mm;</span>
+<span class="line" id="L81"><a href="#L81">0081</a>     yTabla = yBorde - tabla_ancho_mm/2;</span>
+<span class="line" id="L82"><a href="#L82">0082</a>     zTabla = altura_bases_mm - tabla_espesor_mm/2;</span>
+<span class="line" id="L83"><a href="#L83">0083</a>     stlTabla = fullfile(root,&#x27;modelos&#x27;,&#x27;mesa_tabla.stl&#x27;);</span>
+<span class="line" id="L84"><a href="#L84">0084</a>     viejaMesa=RDK.Item(&#x27;MESA_TABLA&#x27;,5);</span>
+<span class="line" id="L85"><a href="#L85">0085</a>     if viejaMesa.Valid(), viejaMesa.Delete(); end</span>
+<span class="line" id="L86"><a href="#L86">0086</a>     mesa=RDK.AddFile(stlTabla);</span>
+<span class="line" id="L87"><a href="#L87">0087</a>     assert(mesa.Valid(),&#x27;No se pudo cargar la tabla.&#x27;);</span>
+<span class="line" id="L88"><a href="#L88">0088</a>     mesa.setName(&#x27;MESA_TABLA&#x27;);</span>
+<span class="line" id="L89"><a href="#L89">0089</a>     mesa.setPoseAbs(T([xTabla yTabla zTabla]));</span>
+<span class="line" id="L90"><a href="#L90">0090</a>     mesa.setColor([0.80 0.65 0.45 1]);</span>
+<span class="line" id="L91"><a href="#L91">0091</a>     psi=-139; desfase_crines_mm=30.4;</span>
+<span class="line" id="L92"><a href="#L92">0092</a>         Rz=[cosd(psi) -sind(psi) 0; sind(psi) cosd(psi) 0; 0 0 1];</span>
+<span class="line" id="L93"><a href="#L93">0093</a>         toolPoseB=eye(4); toolPoseB(1:3,1:3)=Rz;</span>
+<span class="line" id="L94"><a href="#L94">0094</a>         toolPoseB(1:3,4)=[0;0;100+desfase_crines_mm];</span>
+<span class="line" id="L95"><a href="#L95">0095</a>     toolPoseF=T([0 0 69]); % TCP fijo en el centro del disco, no en la superficie</span>
+<span class="line" id="L96"><a href="#L96">0096</a>     tb=ensuretool(bow,&#x27;TCP_ARCO&#x27;,&#x27;ARCO_GEOMETRIA&#x27;,toolPoseB);</span>
+<span class="line" id="L97"><a href="#L97">0097</a>     tf=ensuretool(finger,&#x27;TCP_DEDO&#x27;,&#x27;DEDO_GEOMETRIA&#x27;,toolPoseF);</span>
+<span class="line" id="L98"><a href="#L98">0098</a>     bow.setPoseTool(tb); finger.setPoseTool(tf);</span>
+<span class="line" id="L99"><a href="#L99">0099</a>     assert(norm(bow.PoseTool()-toolPoseB,&#x27;fro&#x27;)&lt;1e-6,&#x27;TCP_ARCO incorrecto&#x27;);</span>
+<span class="line" id="L100"><a href="#L100">0100</a>     assert(norm(finger.PoseTool()-toolPoseF,&#x27;fro&#x27;)&lt;1e-6,&#x27;TCP_DEDO incorrecto&#x27;);</span>
+<span class="line" id="L101"><a href="#L101">0101</a> </span>
+<span class="line" id="L102"><a href="#L102">0102</a>     body=loadmesh(&#x27;chelo_cuerpo.stl&#x27;,&#x27;CHELO_CUERPO&#x27;,world,[0.55 0.22 0.06 1]);</span>
+<span class="line" id="L103"><a href="#L103">0103</a>     neck=loadmesh(&#x27;chelo_diapason.stl&#x27;,&#x27;CHELO_DIAPASON&#x27;,world,[0.07 0.07 0.07 1]);</span>
+<span class="line" id="L104"><a href="#L104">0104</a>     strings=loadmesh(&#x27;chelo_cuerdas.stl&#x27;,&#x27;CHELO_CUERDAS&#x27;,world,[0.8 0.8 0.8 1]);</span>
+<span class="line" id="L105"><a href="#L105">0105</a>     details=loadmesh(&#x27;chelo_detalles.stl&#x27;,&#x27;CHELO_DETALLES&#x27;,world,[0.3 0.15 0.05 1]);</span>
+<span class="line" id="L106"><a href="#L106">0106</a>     mb=loadmesh(&#x27;arco_ensamblado_tcp.stl&#x27;,&#x27;ARCO_GEOMETRIA&#x27;,tb,[0.36 0.46 0.56 1]);</span>
+<span class="line" id="L107"><a href="#L107">0107</a>     mf=loadmesh(&#x27;dedo_stl_tcp.stl&#x27;,&#x27;DEDO_GEOMETRIA&#x27;,tf,[0.12 0.65 0.72 1]);</span>
+<span class="line" id="L108"><a href="#L108">0108</a>     % Las mallas se cargan como hijas de sus TCP con pose local identidad.</span>
+<span class="line" id="L109"><a href="#L109">0109</a>     tb.setVisible(true,false); tf.setVisible(true,false);</span>
+<span class="line" id="L110"><a href="#L110">0110</a>     anteriorApoyo=RDK.Item(&#x27;APOYO_CHELO_MESA&#x27;,5);</span>
+<span class="line" id="L111"><a href="#L111">0111</a>     if anteriorApoyo.Valid(), anteriorApoyo.Delete(); end</span>
+<span class="line" id="L112"><a href="#L112">0112</a>     rutaSuelo=fullfile(root,&#x27;modelos&#x27;,&#x27;suelo_chelo.stl&#x27;);</span>
+<span class="line" id="L113"><a href="#L113">0113</a>     suelo=RDK.Item(&#x27;SUELO_CHELO&#x27;,5);</span>
+<span class="line" id="L114"><a href="#L114">0114</a>     if suelo.Valid(), suelo.Delete(); end</span>
+<span class="line" id="L115"><a href="#L115">0115</a>     suelo=RDK.AddFile(rutaSuelo,station);</span>
+<span class="line" id="L116"><a href="#L116">0116</a>     assert(suelo.Valid(),&#x27;No se pudo cargar el suelo.&#x27;);</span>
+<span class="line" id="L117"><a href="#L117">0117</a>     suelo.setName(&#x27;SUELO_CHELO&#x27;);</span>
+<span class="line" id="L118"><a href="#L118">0118</a>     suelo.setPoseAbs(T([100 380 -10]));</span>
+<span class="line" id="L119"><a href="#L119">0119</a>     suelo.setColor([0.36 0.39 0.42 1]);</span>
+<span class="line" id="L120"><a href="#L120">0120</a>     cubo=RDK.Item(&#x27;CUBO_APOYO_CHELO&#x27;,5);</span>
+<span class="line" id="L121"><a href="#L121">0121</a>     if cubo.Valid(), cubo.Delete(); end</span>
+<span class="line" id="L122"><a href="#L122">0122</a>     RDK.setCollisionActive(1);</span>
+<span class="line" id="L123"><a href="#L123">0123</a> </span>
+<span class="line" id="L124"><a href="#L124">0124</a>     RDK.setCollisionActivePair(0,mb,strings);</span>
+<span class="line" id="L125"><a href="#L125">0125</a>     RDK.setCollisionActivePair(0,mf,strings);</span>
+<span class="line" id="L126"><a href="#L126">0126</a>     RDK.setCollisionActivePair(1,mb,mf);</span>
+<span class="line" id="L127"><a href="#L127">0127</a>     for obj={body,neck}</span>
+<span class="line" id="L128"><a href="#L128">0128</a>         RDK.setCollisionActivePair(1,mb,obj{1});</span>
+<span class="line" id="L129"><a href="#L129">0129</a>         RDK.setCollisionActivePair(1,mf,obj{1});</span>
+<span class="line" id="L130"><a href="#L130">0130</a>     end</span>
+<span class="line" id="L131"><a href="#L131">0131</a>     for link=0:6</span>
+<span class="line" id="L132"><a href="#L132">0132</a>         RDK.setCollisionActivePair(double(link~=6),mb,bow,0,link);</span>
+<span class="line" id="L133"><a href="#L133">0133</a>         RDK.setCollisionActivePair(double(link~=6),mf,finger,0,link);</span>
+<span class="line" id="L134"><a href="#L134">0134</a>         RDK.setCollisionActivePair(1,mb,finger,0,link);</span>
+<span class="line" id="L135"><a href="#L135">0135</a>         RDK.setCollisionActivePair(1,mf,bow,0,link);</span>
+<span class="line" id="L136"><a href="#L136">0136</a>     end</span>
+<span class="line" id="L137"><a href="#L137">0137</a> </span>
+<span class="line" id="L138"><a href="#L138">0138</a>     for a=0:6</span>
+<span class="line" id="L139"><a href="#L139">0139</a>         for b=0:6</span>
+<span class="line" id="L140"><a href="#L140">0140</a>             RDK.setCollisionActivePair(1,bow,finger,a,b);</span>
+<span class="line" id="L141"><a href="#L141">0141</a>         end</span>
+<span class="line" id="L142"><a href="#L142">0142</a>         for obj={body,neck,strings}</span>
+<span class="line" id="L143"><a href="#L143">0143</a>             RDK.setCollisionActivePair(1,bow,obj{1},a,0);</span>
+<span class="line" id="L144"><a href="#L144">0144</a>             RDK.setCollisionActivePair(1,finger,obj{1},a,0);</span>
+<span class="line" id="L145"><a href="#L145">0145</a>         end</span>
+<span class="line" id="L146"><a href="#L146">0146</a>     end</span>
+<span class="line" id="L147"><a href="#L147">0147</a> </span>
+<span class="line" id="L148"><a href="#L148">0148</a>     for link=1:6</span>
+<span class="line" id="L149"><a href="#L149">0149</a>         RDK.setCollisionActivePair(1,bow,mesa,link,0);</span>
+<span class="line" id="L150"><a href="#L150">0150</a>         RDK.setCollisionActivePair(1,finger,mesa,link,0);</span>
+<span class="line" id="L151"><a href="#L151">0151</a>     end</span>
+<span class="line" id="L152"><a href="#L152">0152</a>     RDK.setCollisionActivePair(0,bow,mesa,0,0);</span>
+<span class="line" id="L153"><a href="#L153">0153</a>     RDK.setCollisionActivePair(0,finger,mesa,0,0);</span>
+<span class="line" id="L154"><a href="#L154">0154</a>     RDK.setCollisionActivePair(1,mb,mesa);</span>
+<span class="line" id="L155"><a href="#L155">0155</a>     RDK.setCollisionActivePair(1,mf,mesa);</span>
+<span class="line" id="L156"><a href="#L156">0156</a>     for obj={body,neck,strings,details}</span>
+<span class="line" id="L157"><a href="#L157">0157</a>         RDK.setCollisionActivePair(1,obj{1},mesa);</span>
+<span class="line" id="L158"><a href="#L158">0158</a>     end</span>
+<span class="line" id="L159"><a href="#L159">0159</a> </span>
+<span class="line" id="L160"><a href="#L160">0160</a>     piezas={body,neck,strings,details};</span>
+<span class="line" id="L161"><a href="#L161">0161</a>     for i=1:numel(piezas)</span>
+<span class="line" id="L162"><a href="#L162">0162</a>         for j=i+1:numel(piezas)</span>
+<span class="line" id="L163"><a href="#L163">0163</a>             RDK.setCollisionActivePair(0,piezas{i},piezas{j});</span>
+<span class="line" id="L164"><a href="#L164">0164</a>         end</span>
+<span class="line" id="L165"><a href="#L165">0165</a>         if i==4</span>
+<span class="line" id="L166"><a href="#L166">0166</a>             for link=0:6</span>
+<span class="line" id="L167"><a href="#L167">0167</a>                 RDK.setCollisionActivePair(1,bow,piezas{i},link,0);</span>
+<span class="line" id="L168"><a href="#L168">0168</a>                 RDK.setCollisionActivePair(1,finger,piezas{i},link,0);</span>
+<span class="line" id="L169"><a href="#L169">0169</a>             end</span>
+<span class="line" id="L170"><a href="#L170">0170</a>             RDK.setCollisionActivePair(1,mb,piezas{i});</span>
+<span class="line" id="L171"><a href="#L171">0171</a>             RDK.setCollisionActivePair(1,mf,piezas{i});</span>
+<span class="line" id="L172"><a href="#L172">0172</a>         end</span>
+<span class="line" id="L173"><a href="#L173">0173</a>     end</span>
+<span class="line" id="L174"><a href="#L174">0174</a> </span>
+<span class="line" id="L175"><a href="#L175">0175</a>     for link=0:6</span>
+<span class="line" id="L176"><a href="#L176">0176</a>         RDK.setCollisionActivePair(1,bow,suelo,link,0);</span>
+<span class="line" id="L177"><a href="#L177">0177</a>         RDK.setCollisionActivePair(1,finger,suelo,link,0);</span>
+<span class="line" id="L178"><a href="#L178">0178</a>     end</span>
+<span class="line" id="L179"><a href="#L179">0179</a>     for obj={body,neck,strings,mb,mf,mesa}</span>
+<span class="line" id="L180"><a href="#L180">0180</a>         RDK.setCollisionActivePair(1,obj{1},suelo);</span>
+<span class="line" id="L181"><a href="#L181">0181</a>     end</span>
+<span class="line" id="L182"><a href="#L182">0182</a>     % Solo la pica toca intencionalmente el suelo; el resto sigue comprobado.</span>
+<span class="line" id="L183"><a href="#L183">0183</a>     pica=loadmesh(&#x27;chelo_pica.stl&#x27;,&#x27;CHELO_PICA&#x27;,world,[0.35 0.35 0.35 1]);</span>
+<span class="line" id="L184"><a href="#L184">0184</a>     RDK.setCollisionActivePair(1,details,suelo);</span>
+<span class="line" id="L185"><a href="#L185">0185</a>     RDK.setCollisionActivePair(0,pica,suelo);</span>
+<span class="line" id="L186"><a href="#L186">0186</a>     RDK.setCollisionActivePair(1,pica,mesa);</span>
+<span class="line" id="L187"><a href="#L187">0187</a>     for ob={body,neck,strings,details}, RDK.setCollisionActivePair(0,pica,ob{1}); end</span>
+<span class="line" id="L188"><a href="#L188">0188</a>     for robot={bow,finger}</span>
+<span class="line" id="L189"><a href="#L189">0189</a>         for link=0:6, RDK.setCollisionActivePair(1,robot{1},pica,link,0); end</span>
+<span class="line" id="L190"><a href="#L190">0190</a>     end</span>
+<span class="line" id="L191"><a href="#L191">0191</a>     RDK.setCollisionActivePair(1,mb,pica); RDK.setCollisionActivePair(1,mf,pica);</span>
+<span class="line" id="L192"><a href="#L192">0192</a> </span>
+<span class="line" id="L193"><a href="#L193">0193</a>     % Cinematica directa de CD_UR3_orientacion: lectura, sin cambiar QB/QF.</span>
+<span class="line" id="L194"><a href="#L194">0194</a>     [xb,yb,zb,~,~,~,~]=CD_UR3(deg2rad(QB(:,1)));</span>
+<span class="line" id="L195"><a href="#L195">0195</a>     [xf,yf,zf,~,~,~,~]=CD_UR3(deg2rad(QF(:,1)));</span>
+<span class="line" id="L196"><a href="#L196">0196</a>     fprintf(&#x27;DH nominal, primera brida arco [m]: %.4f %.4f %.4f; disco: %.4f %.4f %.4f\n&#x27;,xb,yb,zb,xf,yf,zf);</span>
+<span class="line" id="L197"><a href="#L197">0197</a>     bow.setJoints(datosHome.QBhome(:,1)); finger.setJoints(datosHome.QFhome(:,1));</span>
+<span class="line" id="L198"><a href="#L198">0198</a>     RDK.Render(true);</span>
+<span class="line" id="L199"><a href="#L199">0199</a>     assert(RDK.Collisions()==0,&#x27;HOME con colisiones segun mapa activo.&#x27;);</span>
+<span class="line" id="L200"><a href="#L200">0200</a>     fprintf(&#x27;R45: montaje en HOME. Ejecuta tocar o planificar (solo visual).\n&#x27;);</span>
+<span class="line" id="L201"><a href="#L201">0201</a>     function reproducirHome(B,F,paso,nHome)</span>
+<span class="line" id="L202"><a href="#L202">0202</a>         % Solo visual: conservar el MAT y mostrar una de cada diez muestras HOME.</span>
+<span class="line" id="L203"><a href="#L203">0203</a>         % No Update ni consultas articulares/colisiones por fotograma.</span>
+<span class="line" id="L204"><a href="#L204">0204</a>         if nargin&lt;4, nHome=size(B,2); end</span>
+<span class="line" id="L205"><a href="#L205">0205</a>         idx=unique([1:10:nHome nHome:size(B,2)]);</span>
+<span class="line" id="L206"><a href="#L206">0206</a>         RDK.Render(true);</span>
+<span class="line" id="L207"><a href="#L207">0207</a>         fprintf(&#x27;Reproduccion visual R45: %d fotogramas de %d muestras.\n&#x27;,numel(idx),size(B,2)); drawnow;</span>
+<span class="line" id="L208"><a href="#L208">0208</a>         for jj=1:numel(idx)</span>
+<span class="line" id="L209"><a href="#L209">0209</a>             kk=idx(jj); relojFrame=tic;</span>
+<span class="line" id="L210"><a href="#L210">0210</a>             bow.setJoints(B(:,kk)); finger.setJoints(F(:,kk));</span>
+<span class="line" id="L211"><a href="#L211">0211</a>             RDK.Render(true); drawnow;</span>
+<span class="line" id="L212"><a href="#L212">0212</a>             if jj==1 || mod(jj,20)==0 || jj==numel(idx)</span>
+<span class="line" id="L213"><a href="#L213">0213</a>                 fprintf(&#x27;Vista: muestra %d/%d\n&#x27;,kk,size(B,2));</span>
+<span class="line" id="L214"><a href="#L214">0214</a>             end</span>
+<span class="line" id="L215"><a href="#L215">0215</a>             if jj&lt;numel(idx), pause(max(0.01,(idx(jj+1)-kk)*paso-toc(relojFrame))); end</span>
+<span class="line" id="L216"><a href="#L216">0216</a>         end</span>
+<span class="line" id="L217"><a href="#L217">0217</a>         fprintf(&#x27;Reproduccion visual terminada. MAT intacto.\n&#x27;);</span>
+<span class="line" id="L218"><a href="#L218">0218</a>     end</span>
+<span class="line" id="L219"><a href="#L219">0219</a> </span>
+<span class="line" id="L220"><a href="#L220">0220</a>     function verificarBases()</span>
+<span class="line" id="L221"><a href="#L221">0221</a>         poseBase1 = r1.PoseAbs();</span>
+<span class="line" id="L222"><a href="#L222">0222</a>         poseBase2 = r2.PoseAbs();</span>
+<span class="line" id="L223"><a href="#L223">0223</a>         delta = poseBase1(1:3,4) - poseBase2(1:3,4);</span>
+<span class="line" id="L224"><a href="#L224">0224</a>         distancia = norm(delta);</span>
+<span class="line" id="L225"><a href="#L225">0225</a>         assert(abs(distancia-1000) &lt; 0.1, &#x27;Chelo:Bases&#x27;, ...</span>
+<span class="line" id="L226"><a href="#L226">0226</a>             &#x27;La separacion real de las bases no coincide con IBERO (1000 mm).&#x27;);</span>
+<span class="line" id="L227"><a href="#L227">0227</a>         assert(abs(delta(2)) &lt; 0.1 &amp;&amp; abs(delta(3)) &lt; 0.1, &#x27;Chelo:Bases&#x27;, ...</span>
+<span class="line" id="L228"><a href="#L228">0228</a>             &#x27;Las bases deben estar alineadas en X, a igual Y y Z.&#x27;);</span>
+<span class="line" id="L229"><a href="#L229">0229</a>         assert(norm(poseBase1(1:3,1:3)-poseBase2(1:3,1:3),&#x27;fro&#x27;) &lt; 1e-6, &#x27;Chelo:Bases&#x27;, ...</span>
+<span class="line" id="L230"><a href="#L230">0230</a>             &#x27;Las orientaciones relativas de las bases no coinciden con IBERO.&#x27;);</span>
+<span class="line" id="L231"><a href="#L231">0231</a>     end</span>
+<span class="line" id="L232"><a href="#L232">0232</a> </span>
+<span class="line" id="L233"><a href="#L233">0233</a>     function placebase(robot,name,desired)</span>
+<span class="line" id="L234"><a href="#L234">0234</a>         base=RDK.Item(name,3);</span>
+<span class="line" id="L235"><a href="#L235">0235</a>         if ~base.Valid(), base=RDK.AddFrame(name,fijo); end</span>
+<span class="line" id="L236"><a href="#L236">0236</a>         base.setParent(fijo); base.setPose(eye(4));</span>
+<span class="line" id="L237"><a href="#L237">0237</a>         robot.setParent(base);</span>
+<span class="line" id="L238"><a href="#L238">0238</a>         relative=base.PoseAbs()\robot.PoseAbs();</span>
+<span class="line" id="L239"><a href="#L239">0239</a>         base.setPoseAbs(desired/relative);</span>
+<span class="line" id="L240"><a href="#L240">0240</a>         actual=robot.PoseAbs();</span>
+<span class="line" id="L241"><a href="#L241">0241</a>         assert(norm(actual-desired,&#x27;fro&#x27;)&lt;1e-5,&#x27;No se pudo colocar la base de %s.&#x27;,robot.Name());</span>
+<span class="line" id="L242"><a href="#L242">0242</a>     end</span>
+<span class="line" id="L243"><a href="#L243">0243</a> </span>
+<span class="line" id="L244"><a href="#L244">0244</a>     function t=ensuretool(robot,name,meshName,poseTCP)</span>
+<span class="line" id="L245"><a href="#L245">0245</a>         t=RDK.Item(name,4);</span>
+<span class="line" id="L246"><a href="#L246">0246</a>         if t.Valid() &amp;&amp; ~strcmp(t.Parent().Name(),robot.Name())</span>
+<span class="line" id="L247"><a href="#L247">0247</a>             mm=RDK.Item(meshName,5);</span>
+<span class="line" id="L248"><a href="#L248">0248</a>             if mm.Valid(), mm.Delete(); end</span>
+<span class="line" id="L249"><a href="#L249">0249</a>             t.Delete();</span>
+<span class="line" id="L250"><a href="#L250">0250</a>             t=RDK.Item(name,4);</span>
+<span class="line" id="L251"><a href="#L251">0251</a>         end</span>
+<span class="line" id="L252"><a href="#L252">0252</a>         if ~t.Valid(), t=robot.AddTool(poseTCP,name); end</span>
+<span class="line" id="L253"><a href="#L253">0253</a>         t.setPoseTool(poseTCP);</span>
+<span class="line" id="L254"><a href="#L254">0254</a>     end</span>
+<span class="line" id="L255"><a href="#L255">0255</a> </span>
+<span class="line" id="L256"><a href="#L256">0256</a>     function obj=loadmesh(file,name,parent,color)</span>
+<span class="line" id="L257"><a href="#L257">0257</a>         obj=RDK.Item(name,5);</span>
+<span class="line" id="L258"><a href="#L258">0258</a>         if obj.Valid(), obj.Delete(); end</span>
+<span class="line" id="L259"><a href="#L259">0259</a>         obj=RDK.AddFile(fullfile(root,&#x27;modelos&#x27;,file),parent);</span>
+<span class="line" id="L260"><a href="#L260">0260</a>         assert(obj.Valid(),&#x27;Chelo:Modelo&#x27;,&#x27;No se pudo cargar modelos/%s.&#x27;,file);</span>
+<span class="line" id="L261"><a href="#L261">0261</a>         obj.setGeometryPose(eye(4));</span>
+<span class="line" id="L262"><a href="#L262">0262</a>         obj.setName(name); obj.setParent(parent); obj.setPose(eye(4)); obj.setColor(color);</span>
+<span class="line" id="L263"><a href="#L263">0263</a>     end</span>
+<span class="line" id="L264"><a href="#L264">0264</a> </span>
+<span class="line" id="L265"><a href="#L265">0265</a> end</span>
+<span class="line" id="L266"><a href="#L266">0266</a> function H=T(p)</span>
+<span class="line" id="L267"><a href="#L267">0267</a>     H=eye(4); H(1:3,4)=p(:);</span>
+<span class="line" id="L268"><a href="#L268">0268</a> end</span>
+<span class="line" id="L269"><a href="#L269">0269</a> </span>
+<span class="line" id="L270"><a href="#L270">0270</a> function [xrobot,yrobot,zrobot,rx,ry,rz,R]=CD_UR3(q)</span>
+<span class="line" id="L271"><a href="#L271">0271</a> q1=q(1); q2=q(2); q3=q(3); q4=q(4); q5=q(5); q6=q(6);</span>
+<span class="line" id="L272"><a href="#L272">0272</a> d1=0.1519;      d2=0;              d3=0;</span>
+<span class="line" id="L273"><a href="#L273">0273</a> d4=0.11235;     d5=0.08535;         d6=0.0819;</span>
+<span class="line" id="L274"><a href="#L274">0274</a>      </span>
+<span class="line" id="L275"><a href="#L275">0275</a> alp1=pi/2;      alp2=0;             alp3=0;</span>
+<span class="line" id="L276"><a href="#L276">0276</a> alp4=pi/2;      alp5=-pi/2;         alp6=0;</span>
+<span class="line" id="L277"><a href="#L277">0277</a>     </span>
+<span class="line" id="L278"><a href="#L278">0278</a> a1=0;           a2=-0.24365;        a3=-0.21325;</span>
+<span class="line" id="L279"><a href="#L279">0279</a> a4=0;           a5=0;               a6=0;</span>
+<span class="line" id="L280"><a href="#L280">0280</a> </span>
+<span class="line" id="L281"><a href="#L281">0281</a> %  dh=[cos(theta)	-sin(theta)*cos(alpha)	sin(theta)*sin(alpha)	a*cos(theta)</span>
+<span class="line" id="L282"><a href="#L282">0282</a> %     sin(theta)  	cos(theta)*cos(alpha)  	-cos(theta)*sin(alpha)	a*sin(theta)</span>
+<span class="line" id="L283"><a href="#L283">0283</a> %     0	sin(alpha)	cos(alpha)	d</span>
+<span class="line" id="L284"><a href="#L284">0284</a> %     0	0	0	1];</span>
+<span class="line" id="L285"><a href="#L285">0285</a> </span>
+<span class="line" id="L286"><a href="#L286">0286</a> dh1=[cos(q1)	-sin(q1)*cos(alp1)	sin(q1)*sin(alp1)	a1*cos(q1)</span>
+<span class="line" id="L287"><a href="#L287">0287</a>     sin(q1)  	cos(q1)*cos(alp1)  	-cos(q1)*sin(alp1)	a1*sin(q1)</span>
+<span class="line" id="L288"><a href="#L288">0288</a>     0	sin(alp1)	cos(alp1)	d1</span>
+<span class="line" id="L289"><a href="#L289">0289</a>     0	0	0	1];</span>
+<span class="line" id="L290"><a href="#L290">0290</a> </span>
+<span class="line" id="L291"><a href="#L291">0291</a> dh2=[cos(q2)	-sin(q2)*cos(alp2)	sin(q2)*sin(alp2)	a2*cos(q2)</span>
+<span class="line" id="L292"><a href="#L292">0292</a>     sin(q2)  	cos(q2)*cos(alp2)  	-cos(q2)*sin(alp2)	a2*sin(q2)</span>
+<span class="line" id="L293"><a href="#L293">0293</a>     0	sin(alp2)	cos(alp2)	d2</span>
+<span class="line" id="L294"><a href="#L294">0294</a>     0	0	0	1];</span>
+<span class="line" id="L295"><a href="#L295">0295</a> </span>
+<span class="line" id="L296"><a href="#L296">0296</a> dh3=[cos(q3)	-sin(q3)*cos(alp3)	sin(q3)*sin(alp3)	a3*cos(q3)</span>
+<span class="line" id="L297"><a href="#L297">0297</a>     sin(q3)  	cos(q3)*cos(alp3)  	-cos(q3)*sin(alp3)	a3*sin(q3)</span>
+<span class="line" id="L298"><a href="#L298">0298</a>     0	sin(alp3)	cos(alp3)	d3</span>
+<span class="line" id="L299"><a href="#L299">0299</a>     0	0	0	1];</span>
+<span class="line" id="L300"><a href="#L300">0300</a> </span>
+<span class="line" id="L301"><a href="#L301">0301</a> dh4=[cos(q4)	-sin(q4)*cos(alp4)	sin(q4)*sin(alp4)	a4*cos(q4)</span>
+<span class="line" id="L302"><a href="#L302">0302</a>     sin(q4)  	cos(q4)*cos(alp4)  	-cos(q4)*sin(alp4)	a4*sin(q4)</span>
+<span class="line" id="L303"><a href="#L303">0303</a>     0	sin(alp4)	cos(alp4)	d4</span>
+<span class="line" id="L304"><a href="#L304">0304</a>     0	0	0	1];</span>
+<span class="line" id="L305"><a href="#L305">0305</a> </span>
+<span class="line" id="L306"><a href="#L306">0306</a> dh5=[cos(q5)	-sin(q5)*cos(alp5)	sin(q5)*sin(alp5)	a5*cos(q5)</span>
+<span class="line" id="L307"><a href="#L307">0307</a>     sin(q5)  	cos(q5)*cos(alp5)  	-cos(q5)*sin(alp5)	a5*sin(q5)</span>
+<span class="line" id="L308"><a href="#L308">0308</a>     0	sin(alp5)	cos(alp5)	d5</span>
+<span class="line" id="L309"><a href="#L309">0309</a>     0	0	0	1];</span>
+<span class="line" id="L310"><a href="#L310">0310</a> </span>
+<span class="line" id="L311"><a href="#L311">0311</a> dh6=[cos(q6)	-sin(q6)*cos(alp6)	sin(q6)*sin(alp6)	a6*cos(q6)</span>
+<span class="line" id="L312"><a href="#L312">0312</a>     sin(q6)  	cos(q6)*cos(alp6)  	-cos(q6)*sin(alp6)	a6*sin(q6)</span>
+<span class="line" id="L313"><a href="#L313">0313</a>     0	sin(alp6)	cos(alp6)	d6</span>
+<span class="line" id="L314"><a href="#L314">0314</a>     0	0	0	1];</span>
+<span class="line" id="L315"><a href="#L315">0315</a> </span>
+<span class="line" id="L316"><a href="#L316">0316</a> DHF=dh1*dh2*dh3*dh4*dh5*dh6;</span>
+<span class="line" id="L317"><a href="#L317">0317</a> xrobot=DHF(1,4);</span>
+<span class="line" id="L318"><a href="#L318">0318</a> yrobot=DHF(2,4);</span>
+<span class="line" id="L319"><a href="#L319">0319</a> zrobot=DHF(3,4);</span>
+<span class="line" id="L320"><a href="#L320">0320</a> </span>
+<span class="line" id="L321"><a href="#L321">0321</a> % Matriz de rotacion</span>
+<span class="line" id="L322"><a href="#L322">0322</a> R = DHF(1:3, 1:3);    </span>
+<span class="line" id="L323"><a href="#L323">0323</a> ur_vector_rad = rotationToURVector(R);</span>
+<span class="line" id="L324"><a href="#L324">0324</a> ur_vector_deg = rad2deg(ur_vector_rad);</span>
+<span class="line" id="L325"><a href="#L325">0325</a> orientacion=ur_vector_deg;</span>
+<span class="line" id="L326"><a href="#L326">0326</a> X=[xrobot,yrobot,zrobot,orientacion];</span>
+<span class="line" id="L327"><a href="#L327">0327</a> rx=orientacion(1);</span>
+<span class="line" id="L328"><a href="#L328">0328</a> ry=orientacion(2);</span>
+<span class="line" id="L329"><a href="#L329">0329</a> rz=orientacion(3);</span>
+<span class="line" id="L330"><a href="#L330">0330</a> end</span>
+<span class="line" id="L331"><a href="#L331">0331</a> </span>
+<span class="line" id="L332"><a href="#L332">0332</a> function ur_rotation_vector = rotationToURVector(R)</span>
+<span class="line" id="L333"><a href="#L333">0333</a> % Verificar que la matriz sea válida</span>
+<span class="line" id="L334"><a href="#L334">0334</a>     if ~isequal(size(R), [3, 3])</span>
+<span class="line" id="L335"><a href="#L335">0335</a>         error(&#x27;La matriz de rotación debe ser 3x3.&#x27;);</span>
+<span class="line" id="L336"><a href="#L336">0336</a>     end</span>
+<span class="line" id="L337"><a href="#L337">0337</a>     % Convertir matriz de rotación a ángulo-eje</span>
+<span class="line" id="L338"><a href="#L338">0338</a>     axang = rotm2axang(R);</span>
+<span class="line" id="L339"><a href="#L339">0339</a>     axis = axang(1:3);  % Eje de rotación</span>
+<span class="line" id="L340"><a href="#L340">0340</a>     angle = axang(4);   % Ángulo de rotación</span>
+<span class="line" id="L341"><a href="#L341">0341</a>         </span>
+<span class="line" id="L342"><a href="#L342">0342</a>     % Escalar el eje por el ángulo</span>
+<span class="line" id="L343"><a href="#L343">0343</a>     ur_rotation_vector = axis * angle;</span>
+<span class="line" id="L344"><a href="#L344">0344</a> end</span>
+<span class="line" id="L345"><a href="#L345">0345</a> </span>
+<span class="line" id="L346"><a href="#L346">0346</a> % LMFINAL_PAPER.m: algoritmo original, encapsulado sin movimiento de robot.</span>
+<span class="line" id="L347"><a href="#L347">0347</a> % No se invoca en montar ni tocar; recalcular IK cambiaria la trayectoria.</span>
+<span class="line" id="L348"><a href="#L348">0348</a> function [q_deg,error_actual] = LM_referencia(q_start,xd,yd,zd,rvd_deg)</span>
+<span class="line" id="L349"><a href="#L349">0349</a> max_iter = 1000;</span>
+<span class="line" id="L350"><a href="#L350">0350</a> tol = 1e-8;</span>
+<span class="line" id="L351"><a href="#L351">0351</a> mu = 1e-3;</span>
+<span class="line" id="L352"><a href="#L352">0352</a> q = q_start(:);</span>
+<span class="line" id="L353"><a href="#L353">0353</a> for i = 1:max_iter</span>
+<span class="line" id="L354"><a href="#L354">0354</a>     % Llamada a la función de cinemática y error</span>
+<span class="line" id="L355"><a href="#L355">0355</a>     [error_actual, ep, ew_vec, J, xf, yf, zf, Rf] = funcionCD_UR3_IK_Engine(q, xd, yd, zd, rvd_deg);</span>
+<span class="line" id="L356"><a href="#L356">0356</a>     </span>
+<span class="line" id="L357"><a href="#L357">0357</a>     if error_actual &lt; tol</span>
+<span class="line" id="L358"><a href="#L358">0358</a>         break;</span>
+<span class="line" id="L359"><a href="#L359">0359</a>     end</span>
+<span class="line" id="L360"><a href="#L360">0360</a>     </span>
+<span class="line" id="L361"><a href="#L361">0361</a>     % Vector de error completo (6x1)</span>
+<span class="line" id="L362"><a href="#L362">0362</a>     e_vector = [ep; ew_vec];</span>
+<span class="line" id="L363"><a href="#L363">0363</a>     </span>
+<span class="line" id="L364"><a href="#L364">0364</a>     % Cálculo de Levenberg-Marquardt</span>
+<span class="line" id="L365"><a href="#L365">0365</a>     A = J&#x27; * J + mu * eye(6);</span>
+<span class="line" id="L366"><a href="#L366">0366</a>     g = J&#x27; * e_vector;</span>
+<span class="line" id="L367"><a href="#L367">0367</a>     dq = A \ g;</span>
+<span class="line" id="L368"><a href="#L368">0368</a>     </span>
+<span class="line" id="L369"><a href="#L369">0369</a>     q_new = q + dq;</span>
+<span class="line" id="L370"><a href="#L370">0370</a>     </span>
+<span class="line" id="L371"><a href="#L371">0371</a>     % Evaluar mejora</span>
+<span class="line" id="L372"><a href="#L372">0372</a>     [error_nuevo, ~, ~, ~, ~, ~, ~, ~] = funcionCD_UR3_IK_Engine(q_new, xd, yd, zd, rvd_deg);</span>
+<span class="line" id="L373"><a href="#L373">0373</a>     </span>
+<span class="line" id="L374"><a href="#L374">0374</a>     if error_nuevo &lt; error_actual</span>
+<span class="line" id="L375"><a href="#L375">0375</a>         q = q_new;</span>
+<span class="line" id="L376"><a href="#L376">0376</a>         mu = mu / 10; % Aceptar paso</span>
+<span class="line" id="L377"><a href="#L377">0377</a>     else</span>
+<span class="line" id="L378"><a href="#L378">0378</a>         mu = mu * 10; % Rechazar paso</span>
+<span class="line" id="L379"><a href="#L379">0379</a>     end</span>
+<span class="line" id="L380"><a href="#L380">0380</a> end</span>
+<span class="line" id="L381"><a href="#L381">0381</a> </span>
+<span class="line" id="L382"><a href="#L382">0382</a> [error_actual,~,~,~,~,~,~]=funcionCD_UR3_IK_Engine(q,xd,yd,zd,rvd_deg);</span>
+<span class="line" id="L383"><a href="#L383">0383</a> q_deg=rad2deg(q);</span>
+<span class="line" id="L384"><a href="#L384">0384</a> end</span>
+<span class="line" id="L385"><a href="#L385">0385</a> </span>
+<span class="line" id="L386"><a href="#L386">0386</a> function [error_f, ep, ew_vec, J, xrobot, yrobot, zrobot, R] = funcionCD_UR3_IK_Engine(var, xd, yd, zd, rvd_deg)</span>
+<span class="line" id="L387"><a href="#L387">0387</a>     q1=var(1); q2=var(2); q3=var(3); q4=var(4); q5=var(5); q6=var(6);</span>
+<span class="line" id="L388"><a href="#L388">0388</a> </span>
+<span class="line" id="L389"><a href="#L389">0389</a>     % Parámetros DH - UR3 CB3</span>
+<span class="line" id="L390"><a href="#L390">0390</a>     d = [0.1519, 0, 0, 0.11235, 0.08535, 0.0819];</span>
+<span class="line" id="L391"><a href="#L391">0391</a>     a = [0, -0.24365, -0.21325, 0, 0, 0];</span>
+<span class="line" id="L392"><a href="#L392">0392</a>     alp = [pi/2, 0, 0, pi/2, -pi/2, 0];</span>
+<span class="line" id="L393"><a href="#L393">0393</a>     </span>
+<span class="line" id="L394"><a href="#L394">0394</a>     % Matrices DH</span>
+<span class="line" id="L395"><a href="#L395">0395</a>     T = eye(4); T_stack = cell(1,6);</span>
+<span class="line" id="L396"><a href="#L396">0396</a>     qs = [q1,q2,q3,q4,q5,q6];</span>
+<span class="line" id="L397"><a href="#L397">0397</a>     for j=1:6</span>
+<span class="line" id="L398"><a href="#L398">0398</a>         ct=cos(qs(j)); st=sin(qs(j)); ca=cos(alp(j)); sa=sin(alp(j));</span>
+<span class="line" id="L399"><a href="#L399">0399</a>         Aj = [ct -st*ca st*sa a(j)*ct; st ct*ca -ct*sa a(j)*st; 0 sa ca d(j); 0 0 0 1];</span>
+<span class="line" id="L400"><a href="#L400">0400</a>         T = T * Aj; T_stack{j} = T;</span>
+<span class="line" id="L401"><a href="#L401">0401</a>     end</span>
+<span class="line" id="L402"><a href="#L402">0402</a>     </span>
+<span class="line" id="L403"><a href="#L403">0403</a>     xrobot=T(1,4); yrobot=T(2,4); zrobot=T(3,4); R=T(1:3,1:3);</span>
+<span class="line" id="L404"><a href="#L404">0404</a> </span>
+<span class="line" id="L405"><a href="#L405">0405</a>     % Jacobiano Geométrico </span>
+<span class="line" id="L406"><a href="#L406">0406</a>     J = zeros(6,6); o_n = T(1:3,4);</span>
+<span class="line" id="L407"><a href="#L407">0407</a>     z_p = [0;0;1]; o_p = [0;0;0];</span>
+<span class="line" id="L408"><a href="#L408">0408</a>     J(:,1) = [cross(z_p, o_n - o_p); z_p];</span>
+<span class="line" id="L409"><a href="#L409">0409</a>     for j=2:6</span>
+<span class="line" id="L410"><a href="#L410">0410</a>         J(:,j) = [cross(T_stack{j-1}(1:3,3), o_n - T_stack{j-1}(1:3,4)); T_stack{j-1}(1:3,3)];</span>
+<span class="line" id="L411"><a href="#L411">0411</a>     end</span>
+<span class="line" id="L412"><a href="#L412">0412</a> </span>
+<span class="line" id="L413"><a href="#L413">0413</a>     % Error de Posición</span>
+<span class="line" id="L414"><a href="#L414">0414</a>     ep = [xd-xrobot; yd-yrobot; zd-zrobot];</span>
+<span class="line" id="L415"><a href="#L415">0415</a>     </span>
+<span class="line" id="L416"><a href="#L416">0416</a>     % Error de Orientación (Vectorial para compatibilidad con J)</span>
+<span class="line" id="L417"><a href="#L417">0417</a>     Rd = urVectorToRotation(deg2rad(rvd_deg));</span>
+<span class="line" id="L418"><a href="#L418">0418</a>     ew_vec = 0.5 * (cross(R(:,1), Rd(:,1)) + cross(R(:,2), Rd(:,2)) + cross(R(:,3), Rd(:,3)));</span>
+<span class="line" id="L419"><a href="#L419">0419</a> </span>
+<span class="line" id="L420"><a href="#L420">0420</a>     % Error escalar para control</span>
+<span class="line" id="L421"><a href="#L421">0421</a>     error_f = norm(ep) + norm(ew_vec);</span>
+<span class="line" id="L422"><a href="#L422">0422</a> </span>
+<span class="line" id="L423"><a href="#L423">0423</a>     if det(J)==0</span>
+<span class="line" id="L424"><a href="#L424">0424</a>         error_f = norm(ep) + norm(ew_vec)+1000;</span>
+<span class="line" id="L425"><a href="#L425">0425</a>         disp(&#x27;Singularidad&#x27;)</span>
+<span class="line" id="L426"><a href="#L426">0426</a>     else</span>
+<span class="line" id="L427"><a href="#L427">0427</a>         error_f = norm(ep) + norm(ew_vec);</span>
+<span class="line" id="L428"><a href="#L428">0428</a>     end</span>
+<span class="line" id="L429"><a href="#L429">0429</a> end</span>
+<span class="line" id="L430"><a href="#L430">0430</a> </span>
+<span class="line" id="L431"><a href="#L431">0431</a> function R = urVectorToRotation(rv)</span>
+<span class="line" id="L432"><a href="#L432">0432</a>     theta = norm(rv);</span>
+<span class="line" id="L433"><a href="#L433">0433</a>     if theta &lt; eps, R = eye(3); return; end</span>
+<span class="line" id="L434"><a href="#L434">0434</a>     u = rv / theta;</span>
+<span class="line" id="L435"><a href="#L435">0435</a>     Ux = [0 -u(3) u(2); u(3) 0 -u(1); -u(2) u(1) 0];</span>
+<span class="line" id="L436"><a href="#L436">0436</a>     R = eye(3) + sin(theta) * Ux + (1 - cos(theta)) * (Ux * Ux);</span>
+<span class="line" id="L437"><a href="#L437">0437</a> end</span></pre></html>

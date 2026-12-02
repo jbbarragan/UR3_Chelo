@@ -1,0 +1,86 @@
+solid tabla
+facet normal 0 0 -1
+ outer loop
+  vertex -1000 -300 -20
+  vertex -1000 300 -20
+  vertex 1000 300 -20
+ endloop
+endfacet
+facet normal 0 0 -1
+ outer loop
+  vertex -1000 -300 -20
+  vertex 1000 300 -20
+  vertex 1000 -300 -20
+ endloop
+endfacet
+facet normal 0 0 1
+ outer loop
+  vertex -1000 -300 20
+  vertex 1000 -300 20
+  vertex 1000 300 20
+ endloop
+endfacet
+facet normal 0 0 1
+ outer loop
+  vertex -1000 -300 20
+  vertex 1000 300 20
+  vertex -1000 300 20
+ endloop
+endfacet
+facet normal 0 -1 0
+ outer loop
+  vertex -1000 -300 -20
+  vertex 1000 -300 -20
+  vertex 1000 -300 20
+ endloop
+endfacet
+facet normal 0 -1 0
+ outer loop
+  vertex -1000 -300 -20
+  vertex 1000 -300 20
+  vertex -1000 -300 20
+ endloop
+endfacet
+facet normal 0 1 0
+ outer loop
+  vertex -1000 300 -20
+  vertex -1000 300 20
+  vertex 1000 300 20
+ endloop
+endfacet
+facet normal 0 1 0
+ outer loop
+  vertex -1000 300 -20
+  vertex 1000 300 20
+  vertex 1000 300 -20
+ endloop
+endfacet
+facet normal -1 0 0
+ outer loop
+  vertex -1000 -300 -20
+  vertex -1000 -300 20
+  vertex -1000 300 20
+ endloop
+endfacet
+facet normal -1 0 0
+ outer loop
+  vertex -1000 -300 -20
+  vertex -1000 300 20
+  vertex -1000 300 -20
+ endloop
+endfacet
+facet normal 1 0 0
+ outer loop
+  vertex 1000 -300 -20
+  vertex 1000 300 -20
+  vertex 1000 300 20
+ endloop
+endfacet
+facet normal 1 0 0
+ outer loop
+  vertex 1000 -300 -20
+  vertex 1000 300 20
+  vertex 1000 -300 20
+ endloop
+endfacet
+endsolid tabla

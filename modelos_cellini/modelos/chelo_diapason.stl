@@ -1,0 +1,86 @@
+solid herramienta_mm
+facet normal 0 -0.999955503 0.00943354248
+ outer loop
+  vertex 30 68 850
+  vertex 15 73 1380
+  vertex -30 68 850
+ endloop
+endfacet
+facet normal 0 0.999955503 -0.00943354248
+ outer loop
+  vertex 30 80 850
+  vertex -30 80 850
+  vertex 15 85 1380
+ endloop
+endfacet
+facet normal 0 -0.999955503 0.00943354248
+ outer loop
+  vertex 15 73 1380
+  vertex -15 73 1380
+  vertex -30 68 850
+ endloop
+endfacet
+facet normal 0 0.999955503 -0.00943354248
+ outer loop
+  vertex 15 85 1380
+  vertex -30 80 850
+  vertex -15 85 1380
+ endloop
+endfacet
+facet normal 0 0 1
+ outer loop
+  vertex -30 68 850
+  vertex 30 68 850
+  vertex 30 80 850
+ endloop
+endfacet
+facet normal 0 0 1
+ outer loop
+  vertex -30 68 850
+  vertex 30 80 850
+  vertex -30 80 850
+ endloop
+endfacet
+facet normal -0.999599742 0 -0.0282905587
+ outer loop
+  vertex 30 68 850
+  vertex 15 73 1380
+  vertex 15 85 1380
+ endloop
+endfacet
+facet normal -0.999599742 0 -0.0282905587
+ outer loop
+  vertex 30 68 850
+  vertex 15 85 1380
+  vertex 30 80 850
+ endloop
+endfacet
+facet normal 0 0 -1
+ outer loop
+  vertex 15 73 1380
+  vertex -15 73 1380
+  vertex -15 85 1380
+ endloop
+endfacet
+facet normal 0 0 -1
+ outer loop
+  vertex 15 73 1380
+  vertex -15 85 1380
+  vertex 15 85 1380
+ endloop
+endfacet
+facet normal 0.999599742 0 -0.0282905587
+ outer loop
+  vertex -15 73 1380
+  vertex -30 68 850
+  vertex -30 80 850
+ endloop
+endfacet
+facet normal 0.999599742 0 -0.0282905587
+ outer loop
+  vertex -15 73 1380
+  vertex -30 80 850
+  vertex -15 85 1380
+ endloop
+endfacet
+endsolid herramienta_mm

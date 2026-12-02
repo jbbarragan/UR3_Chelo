@@ -1,0 +1,7 @@
+# Carpetas de revisiones numeradas: R48, R49, R51, etc., en cualquier nivel.
+R[0-9]*/
+# Registros CSV en cualquier nivel y combinación de mayúsculas.
+*.[cC][sS][vV]
+__pycache__/
+*.py[cod]
+_site/

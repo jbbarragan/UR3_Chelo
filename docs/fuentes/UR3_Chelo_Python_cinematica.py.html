@@ -1,0 +1,110 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>UR3_Chelo_Python/cinematica.py</title><style>body{margin:32px;background:#f6f4ef;color:#222;font:14px monospace}a{color:#796347}pre{line-height:1.6}.line{display:block}.line:target{background:#ead4a9}</style><a href="../index.html">← Reporte</a><h1>UR3_Chelo_Python/cinematica.py</h1><pre><span class="line" id="L1"><a href="#L1">0001</a> &quot;&quot;&quot;Milímetros/grados en RoboDK; radianes dentro de LM.&quot;&quot;&quot;</span>
+<span class="line" id="L2"><a href="#L2">0002</a> import numpy as np</span>
+<span class="line" id="L3"><a href="#L3">0003</a> from scipy.spatial.transform import Rotation</span>
+<span class="line" id="L4"><a href="#L4">0004</a> from robodk.robomath import Mat</span>
+<span class="line" id="L5"><a href="#L5">0005</a> </span>
+<span class="line" id="L6"><a href="#L6">0006</a> </span>
+<span class="line" id="L7"><a href="#L7">0007</a> def mat(h):</span>
+<span class="line" id="L8"><a href="#L8">0008</a>     return Mat(np.asarray(h).tolist())</span>
+<span class="line" id="L9"><a href="#L9">0009</a> </span>
+<span class="line" id="L10"><a href="#L10">0010</a> </span>
+<span class="line" id="L11"><a href="#L11">0011</a> def array(h):</span>
+<span class="line" id="L12"><a href="#L12">0012</a>     return np.asarray(h.rows, dtype=float)</span>
+<span class="line" id="L13"><a href="#L13">0013</a> </span>
+<span class="line" id="L14"><a href="#L14">0014</a> </span>
+<span class="line" id="L15"><a href="#L15">0015</a> def quintico(u):</span>
+<span class="line" id="L16"><a href="#L16">0016</a>     u = np.clip(u, 0., 1.)</span>
+<span class="line" id="L17"><a href="#L17">0017</a>     return u**3 * (10 + u * (-15 + 6*u))</span>
+<span class="line" id="L18"><a href="#L18">0018</a> </span>
+<span class="line" id="L19"><a href="#L19">0019</a> </span>
+<span class="line" id="L20"><a href="#L20">0020</a> def dh(q):</span>
+<span class="line" id="L21"><a href="#L21">0021</a>     H = np.eye(4)</span>
+<span class="line" id="L22"><a href="#L22">0022</a>     for theta, a, d, alpha in zip(q, [0, -243.65, -213.25, 0, 0, 0],</span>
+<span class="line" id="L23"><a href="#L23">0023</a>             [151.9, 0, 0, 112.35, 85.35, 81.9], [np.pi/2, 0, 0, np.pi/2, -np.pi/2, 0]):</span>
+<span class="line" id="L24"><a href="#L24">0024</a>         c, s, ca, sa = np.cos(theta), np.sin(theta), np.cos(alpha), np.sin(alpha)</span>
+<span class="line" id="L25"><a href="#L25">0025</a>         H = H @ np.array([[c, -s*ca, s*sa, a*c], [s, c*ca, -c*sa, a*s],</span>
+<span class="line" id="L26"><a href="#L26">0026</a>                          [0, sa, ca, d], [0, 0, 0, 1.]])</span>
+<span class="line" id="L27"><a href="#L27">0027</a>     return H</span>
+<span class="line" id="L28"><a href="#L28">0028</a> </span>
+<span class="line" id="L29"><a href="#L29">0029</a> </span>
+<span class="line" id="L30"><a href="#L30">0030</a> def disco(p, beta=75., azimut=0.):</span>
+<span class="line" id="L31"><a href="#L31">0031</a>     beta, azimut = np.deg2rad([beta, azimut])</span>
+<span class="line" id="L32"><a href="#L32">0032</a>     normal = np.array([0., -1., 0.])</span>
+<span class="line" id="L33"><a href="#L33">0033</a>     tangent = np.array([np.cos(azimut), 0, np.sin(azimut)])</span>
+<span class="line" id="L34"><a href="#L34">0034</a>     ex = np.sin(beta)*normal + np.cos(beta)*tangent</span>
+<span class="line" id="L35"><a href="#L35">0035</a>     ez = np.cos(beta)*normal - np.sin(beta)*tangent</span>
+<span class="line" id="L36"><a href="#L36">0036</a>     R = np.column_stack([ex, np.cross(ez, ex), ez])</span>
+<span class="line" id="L37"><a href="#L37">0037</a>     D = np.diag([55.**2, 55.**2, 15.**2])</span>
+<span class="line" id="L38"><a href="#L38">0038</a>     n = R.T @ normal</span>
+<span class="line" id="L39"><a href="#L39">0039</a>     superficie = D @ n / np.sqrt(n @ D @ n)</span>
+<span class="line" id="L40"><a href="#L40">0040</a>     H = np.eye(4)</span>
+<span class="line" id="L41"><a href="#L41">0041</a>     H[:3, :3], H[:3, 3] = R, np.asarray(p) - R @ superficie</span>
+<span class="line" id="L42"><a href="#L42">0042</a>     return H</span>
+<span class="line" id="L43"><a href="#L43">0043</a> </span>
+<span class="line" id="L44"><a href="#L44">0044</a> </span>
+<span class="line" id="L45"><a href="#L45">0045</a> class Cinematica:</span>
+<span class="line" id="L46"><a href="#L46">0046</a>     def __init__(self, robot):</span>
+<span class="line" id="L47"><a href="#L47">0047</a>         self.robot = robot</span>
+<span class="line" id="L48"><a href="#L48">0048</a>         lo, hi, _ = robot.JointLimits()</span>
+<span class="line" id="L49"><a href="#L49">0049</a>         self.lo, self.hi = np.asarray(lo.list()).reshape(-1), np.asarray(hi.list()).reshape(-1)</span>
+<span class="line" id="L50"><a href="#L50">0050</a> </span>
+<span class="line" id="L51"><a href="#L51">0051</a>     def fk(self, q_rad):</span>
+<span class="line" id="L52"><a href="#L52">0052</a>         return array(self.robot.SolveFK(np.rad2deg(q_rad).tolist()))</span>
+<span class="line" id="L53"><a href="#L53">0053</a> </span>
+<span class="line" id="L54"><a href="#L54">0054</a>     def residual(self, q, H):</span>
+<span class="line" id="L55"><a href="#L55">0055</a>         F = self.fk(q)</span>
+<span class="line" id="L56"><a href="#L56">0056</a>         ep = H[:3, 3] - F[:3, 3]</span>
+<span class="line" id="L57"><a href="#L57">0057</a>         er = Rotation.from_matrix(H[:3, :3] @ F[:3, :3].T).as_rotvec()</span>
+<span class="line" id="L58"><a href="#L58">0058</a>         return np.r_[ep/100., er], np.linalg.norm(ep), np.linalg.norm(er)</span>
+<span class="line" id="L59"><a href="#L59">0059</a> </span>
+<span class="line" id="L60"><a href="#L60">0060</a>     def wrap(self, q, prev):</span>
+<span class="line" id="L61"><a href="#L61">0061</a>         q = np.asarray(q).reshape(-1)[:6]</span>
+<span class="line" id="L62"><a href="#L62">0062</a>         if len(q) != 6 or not np.isfinite(q).all():</span>
+<span class="line" id="L63"><a href="#L63">0063</a>             raise ValueError(&#x27;Sin IK&#x27;)</span>
+<span class="line" id="L64"><a href="#L64">0064</a>         low, high = np.ceil((self.lo-q)/360), np.floor((self.hi-q)/360)</span>
+<span class="line" id="L65"><a href="#L65">0065</a>         if np.any(low &gt; high):</span>
+<span class="line" id="L66"><a href="#L66">0066</a>             raise ValueError(&#x27;Fuera de límites articulares&#x27;)</span>
+<span class="line" id="L67"><a href="#L67">0067</a>         return q + 360*np.clip(np.round((prev-q)/360), low, high)</span>
+<span class="line" id="L68"><a href="#L68">0068</a> </span>
+<span class="line" id="L69"><a href="#L69">0069</a>     def solve(self, H, previous):</span>
+<span class="line" id="L70"><a href="#L70">0070</a>         q = self.wrap(self.robot.SolveIK(mat(H), previous.tolist()).list(), previous)</span>
+<span class="line" id="L71"><a href="#L71">0071</a>         q = self.refine(H, q)</span>
+<span class="line" id="L72"><a href="#L72">0072</a>         if np.max(np.abs(q-previous)) &gt;= 12:</span>
+<span class="line" id="L73"><a href="#L73">0073</a>             raise ValueError(&#x27;Discontinuidad articular &gt;=12 grados&#x27;)</span>
+<span class="line" id="L74"><a href="#L74">0074</a>         return q</span>
+<span class="line" id="L75"><a href="#L75">0075</a> </span>
+<span class="line" id="L76"><a href="#L76">0076</a>     def refine(self, H, seed):</span>
+<span class="line" id="L77"><a href="#L77">0077</a>         # Semilla nativa primero: evita cientos de FK remotas por muestra.</span>
+<span class="line" id="L78"><a href="#L78">0078</a>         q = np.deg2rad(seed); damping = 1e-3; step_fd = 1e-5</span>
+<span class="line" id="L79"><a href="#L79">0079</a>         for _ in range(4):</span>
+<span class="line" id="L80"><a href="#L80">0080</a>             e, ep, er = self.residual(q, H)</span>
+<span class="line" id="L81"><a href="#L81">0081</a>             if ep &lt;= .001 and er &lt;= 1e-6:</span>
+<span class="line" id="L82"><a href="#L82">0082</a>                 return np.rad2deg(q)</span>
+<span class="line" id="L83"><a href="#L83">0083</a>             J = np.column_stack([(self.residual(q + np.eye(6)[j]*step_fd, H)[0] -</span>
+<span class="line" id="L84"><a href="#L84">0084</a>                   self.residual(q - np.eye(6)[j]*step_fd, H)[0])/(2*step_fd) for j in range(6)])</span>
+<span class="line" id="L85"><a href="#L85">0085</a>             A = J.T @ J; D = np.diag(np.maximum(np.diag(A), 1e-8))</span>
+<span class="line" id="L86"><a href="#L86">0086</a>             dq = -np.linalg.solve(A + damping*D, J.T @ e)</span>
+<span class="line" id="L87"><a href="#L87">0087</a>             dq *= min(1., np.deg2rad(5)/max(np.max(np.abs(dq)), 1e-15))</span>
+<span class="line" id="L88"><a href="#L88">0088</a>             trial = np.clip(q+dq, np.deg2rad(self.lo), np.deg2rad(self.hi))</span>
+<span class="line" id="L89"><a href="#L89">0089</a>             en = self.residual(trial, H)[0]</span>
+<span class="line" id="L90"><a href="#L90">0090</a>             if np.linalg.norm(en) &lt; np.linalg.norm(e):</span>
+<span class="line" id="L91"><a href="#L91">0091</a>                 q, damping = trial, max(1e-12, damping/3)</span>
+<span class="line" id="L92"><a href="#L92">0092</a>             else:</span>
+<span class="line" id="L93"><a href="#L93">0093</a>                 damping *= 5</span>
+<span class="line" id="L94"><a href="#L94">0094</a>         _, ep, er = self.residual(q, H)</span>
+<span class="line" id="L95"><a href="#L95">0095</a>         if ep &gt; .001 or er &gt; 1e-6:</span>
+<span class="line" id="L96"><a href="#L96">0096</a>             raise ValueError(&#x27;LM no converge&#x27;)</span>
+<span class="line" id="L97"><a href="#L97">0097</a>         return np.rad2deg(q)</span>
+<span class="line" id="L98"><a href="#L98">0098</a> </span>
+<span class="line" id="L99"><a href="#L99">0099</a>     def candidates(self, H, previous):</span>
+<span class="line" id="L100"><a href="#L100">0100</a>         Q = array(self.robot.SolveIK_All(mat(H)))</span>
+<span class="line" id="L101"><a href="#L101">0101</a>         result = []</span>
+<span class="line" id="L102"><a href="#L102">0102</a>         if Q.ndim == 2 and Q.shape[0] &gt;= 6:</span>
+<span class="line" id="L103"><a href="#L103">0103</a>             for q in Q[:6].T:</span>
+<span class="line" id="L104"><a href="#L104">0104</a>                 try:</span>
+<span class="line" id="L105"><a href="#L105">0105</a>                     q = self.refine(H, self.wrap(q, previous))</span>
+<span class="line" id="L106"><a href="#L106">0106</a>                     if not any(np.max(np.abs(q-r)) &lt; 1e-5 for r in result):</span>
+<span class="line" id="L107"><a href="#L107">0107</a>                         result.append(q)</span>
+<span class="line" id="L108"><a href="#L108">0108</a>                 except ValueError:</span>
+<span class="line" id="L109"><a href="#L109">0109</a>                     continue</span>
+<span class="line" id="L110"><a href="#L110">0110</a>         return sorted(result, key=lambda q: np.linalg.norm(q-previous))</span></pre></html>

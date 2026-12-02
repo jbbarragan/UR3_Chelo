@@ -1,0 +1,172 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>UR3_Chelo_Python/planificador.py</title><style>body{margin:32px;background:#f6f4ef;color:#222;font:14px monospace}a{color:#796347}pre{line-height:1.6}.line{display:block}.line:target{background:#ead4a9}</style><a href="../index.html">← Reporte</a><h1>UR3_Chelo_Python/planificador.py</h1><pre><span class="line" id="L1"><a href="#L1">0001</a> import hashlib</span>
+<span class="line" id="L2"><a href="#L2">0002</a> import itertools</span>
+<span class="line" id="L3"><a href="#L3">0003</a> import json</span>
+<span class="line" id="L4"><a href="#L4">0004</a> import time</span>
+<span class="line" id="L5"><a href="#L5">0005</a> from pathlib import Path</span>
+<span class="line" id="L6"><a href="#L6">0006</a> import numpy as np</span>
+<span class="line" id="L7"><a href="#L7">0007</a> from robodk.robolink import Robolink</span>
+<span class="line" id="L8"><a href="#L8">0008</a> from cinematica import Cinematica, array, disco, quintico</span>
+<span class="line" id="L9"><a href="#L9">0009</a> </span>
+<span class="line" id="L10"><a href="#L10">0010</a> NOTAS = np.array([[0,.5],[74,.5],[74,.5],[73,.5],[72,.5],[71,.5],[70,.5],</span>
+<span class="line" id="L11"><a href="#L11">0011</a>                   [69,.5],[69,1.5],[0,.5],[0,.5],[69,.5],[69,.5],[68,.5],</span>
+<span class="line" id="L12"><a href="#L12">0012</a>                   [67,.5],[66,.5],[65,.5],[64,.5],[64,2.]])</span>
+<span class="line" id="L13"><a href="#L13">0013</a> </span>
+<span class="line" id="L14"><a href="#L14">0014</a> </span>
+<span class="line" id="L15"><a href="#L15">0015</a> def referencias(cfg):</span>
+<span class="line" id="L16"><a href="#L16">0016</a>     edges = np.floor(np.r_[0, np.cumsum(NOTAS[:,1]*60/cfg[&#x27;bpm&#x27;])]/cfg[&#x27;dt_plan_s&#x27;]+.5).astype(int)</span>
+<span class="line" id="L17"><a href="#L17">0017</a>     semi = NOTAS[:,0]-62; rest = NOTAS[:,0] == 0</span>
+<span class="line" id="L18"><a href="#L18">0018</a>     semi[rest] = np.nan</span>
+<span class="line" id="L19"><a href="#L19">0019</a>     first = np.flatnonzero(~rest)[0]; semi[:first] = semi[first]</span>
+<span class="line" id="L20"><a href="#L20">0020</a>     for k in range(first+1, len(semi)):</span>
+<span class="line" id="L21"><a href="#L21">0021</a>         if np.isnan(semi[k]): semi[k] = semi[k-1]</span>
+<span class="line" id="L22"><a href="#L22">0022</a>     z_of = lambda s: 1100-690*(1-2**(-max(s,2)/12))</span>
+<span class="line" id="L23"><a href="#L23">0023</a>     B, F, phases = [], [], []</span>
+<span class="line" id="L24"><a href="#L24">0024</a>     last_z, xcur, direction = z_of(semi[0]), -260., -1</span>
+<span class="line" id="L25"><a href="#L25">0025</a>     rot = np.diag([-1.,1.,-1.])</span>
+<span class="line" id="L26"><a href="#L26">0026</a>     ang = np.deg2rad(cfg[&#x27;giro_arco_deg&#x27;])</span>
+<span class="line" id="L27"><a href="#L27">0027</a>     rx = np.array([[1,0,0],[0,np.cos(ang),-np.sin(ang)],[0,np.sin(ang),np.cos(ang)]])</span>
+<span class="line" id="L28"><a href="#L28">0028</a>     for n,s in enumerate(semi):</span>
+<span class="line" id="L29"><a href="#L29">0029</a>         count = edges[n+1]-edges[n]</span>
+<span class="line" id="L30"><a href="#L30">0030</a>         if count &lt; 4: raise ValueError(&#x27;BPM demasiado alto para dt&#x27;)</span>
+<span class="line" id="L31"><a href="#L31">0031</a>         new_z = z_of(s); xend = xcur if rest[n] else xcur+direction*80</span>
+<span class="line" id="L32"><a href="#L32">0032</a>         split = int(np.ceil(.3*(count-1)))</span>
+<span class="line" id="L33"><a href="#L33">0033</a>         phases += [(int(edges[n]), int(edges[n]+split+1)),</span>
+<span class="line" id="L34"><a href="#L34">0034</a>                    (int(edges[n]+split), int(edges[n+1]))]</span>
+<span class="line" id="L35"><a href="#L35">0035</a>         for j in range(count):</span>
+<span class="line" id="L36"><a href="#L36">0036</a>             u=(.3*j/split) if j&lt;=split else .3+.7*(j-split)/(count-1-split)</span>
+<span class="line" id="L37"><a href="#L37">0037</a>             f=min(u/.3,1.)</span>
+<span class="line" id="L38"><a href="#L38">0038</a>             before_free = n==0 or rest[max(0,n-1)]</span>
+<span class="line" id="L39"><a href="#L39">0039</a>             free = rest[n]</span>
+<span class="line" id="L40"><a href="#L40">0040</a>             if f&lt;1/3:</span>
+<span class="line" id="L41"><a href="#L41">0041</a>                 z=last_z; lift=10*(before_free+(1-before_free)*quintico(3*f))</span>
+<span class="line" id="L42"><a href="#L42">0042</a>             elif f&lt;2/3:</span>
+<span class="line" id="L43"><a href="#L43">0043</a>                 z=last_z+(new_z-last_z)*quintico(3*f-1); lift=10</span>
+<span class="line" id="L44"><a href="#L44">0044</a>             else:</span>
+<span class="line" id="L45"><a href="#L45">0045</a>                 z=new_z; lift=10*(1-(1-free)*quintico(3*f-2))</span>
+<span class="line" id="L46"><a href="#L46">0046</a>             y_contact=80.5; gap=max(0,115-30*(z-410)/690-y_contact)+10</span>
+<span class="line" id="L47"><a href="#L47">0047</a>             F.append(disco([-6,y_contact+gap*lift/10,z],cfg[&#x27;beta_disco_deg&#x27;],cfg[&#x27;azimut_disco_deg&#x27;]))</span>
+<span class="line" id="L48"><a href="#L48">0048</a>             v=np.clip((u-.3)/.7,0,1)</span>
+<span class="line" id="L49"><a href="#L49">0049</a>             retreat=8*quintico(2*f) if f&lt;.5 else 8*(1-quintico(2*f-1))</span>
+<span class="line" id="L50"><a href="#L50">0050</a>             h=np.eye(4); h[:3,:3]=rot@rx</span>
+<span class="line" id="L51"><a href="#L51">0051</a>             h[:3,3]=[xcur+(xend-xcur)*quintico(v)-(cfg[&#x27;agarre_mm&#x27;]-260),</span>
+<span class="line" id="L52"><a href="#L52">0052</a>                         115-30*(440-410)/690+retreat,440]</span>
+<span class="line" id="L53"><a href="#L53">0053</a>             B.append(h)</span>
+<span class="line" id="L54"><a href="#L54">0054</a>         last_z=new_z; xcur=xend</span>
+<span class="line" id="L55"><a href="#L55">0055</a>         if not rest[n]: direction=-direction</span>
+<span class="line" id="L56"><a href="#L56">0056</a>     return np.array(B),np.array(F),np.array(phases)</span>
+<span class="line" id="L57"><a href="#L57">0057</a> </span>
+<span class="line" id="L58"><a href="#L58">0058</a> </span>
+<span class="line" id="L59"><a href="#L59">0059</a> def connect(cfg):</span>
+<span class="line" id="L60"><a href="#L60">0060</a>     rdk=Robolink(); rdk.setRunMode(1)</span>
+<span class="line" id="L61"><a href="#L61">0061</a>     robots=[rdk.Item(cfg[&#x27;robots&#x27;][r][&#x27;nombre_rdk&#x27;],2) for r in (&#x27;arco&#x27;,&#x27;dedo&#x27;)]</span>
+<span class="line" id="L62"><a href="#L62">0062</a>     if not all(r.Valid() for r in robots):</span>
+<span class="line" id="L63"><a href="#L63">0063</a>         raise RuntimeError(&#x27;Abre la estación de chelo que ya funciona; revisa nombre_rdk en config.json&#x27;)</span>
+<span class="line" id="L64"><a href="#L64">0064</a>     required=[&#x27;CELDA_CHELO&#x27;,&#x27;TCP_ARCO&#x27;,&#x27;TCP_DEDO&#x27;,&#x27;MESA_TABLA&#x27;,&#x27;CHELO_CUERPO&#x27;,</span>
+<span class="line" id="L65"><a href="#L65">0065</a>               &#x27;CHELO_DIAPASON&#x27;,&#x27;CHELO_CUERDAS&#x27;,&#x27;CHELO_DETALLES&#x27;,&#x27;ARCO_GEOMETRIA&#x27;,</span>
+<span class="line" id="L66"><a href="#L66">0066</a>               &#x27;DEDO_GEOMETRIA&#x27;,&#x27;SUELO_CHELO&#x27;,&#x27;CUBO_APOYO_CHELO&#x27;]</span>
+<span class="line" id="L67"><a href="#L67">0067</a>     if any(not rdk.Item(name).Valid() for name in required):</span>
+<span class="line" id="L68"><a href="#L68">0068</a>         raise RuntimeError(&#x27;La estación debe incluir chelo, mesa, disco, arco, suelo y cubo del montaje aceptado.&#x27;)</span>
+<span class="line" id="L69"><a href="#L69">0069</a>     bases=[array(r.PoseAbs()) for r in robots]</span>
+<span class="line" id="L70"><a href="#L70">0070</a>     if abs(np.linalg.norm(bases[0][:3,3]-bases[1][:3,3])-1000)&gt;.1:</span>
+<span class="line" id="L71"><a href="#L71">0071</a>         raise RuntimeError(&#x27;Separación de bases distinta de 1000 mm&#x27;)</span>
+<span class="line" id="L72"><a href="#L72">0072</a>     if abs(bases[0][2,3]-bases[1][2,3])&gt;.1:</span>
+<span class="line" id="L73"><a href="#L73">0073</a>         raise RuntimeError(&#x27;Bases a distinta altura&#x27;)</span>
+<span class="line" id="L74"><a href="#L74">0074</a>     rdk.setCollisionActive(1)</span>
+<span class="line" id="L75"><a href="#L75">0075</a>     return rdk,robots</span>
+<span class="line" id="L76"><a href="#L76">0076</a> </span>
+<span class="line" id="L77"><a href="#L77">0077</a> </span>
+<span class="line" id="L78"><a href="#L78">0078</a> def signature(rdk,robots,cfg):</span>
+<span class="line" id="L79"><a href="#L79">0079</a>     rows=[]</span>
+<span class="line" id="L80"><a href="#L80">0080</a>     for item in rdk.ItemList():</span>
+<span class="line" id="L81"><a href="#L81">0081</a>         typ=item.Type()</span>
+<span class="line" id="L82"><a href="#L82">0082</a>         if typ not in (1,2,3,4,5): continue</span>
+<span class="line" id="L83"><a href="#L83">0083</a>         H=item.PoseAbs() if typ==2 else item.PoseTool() if typ==4 else item.Pose()</span>
+<span class="line" id="L84"><a href="#L84">0084</a>         row=[item.item,item.Name(),typ,item.Parent().item,np.round(array(H),7).tolist()]</span>
+<span class="line" id="L85"><a href="#L85">0085</a>         if typ==2:</span>
+<span class="line" id="L86"><a href="#L86">0086</a>             lo,hi,joint_type=item.JointLimits()</span>
+<span class="line" id="L87"><a href="#L87">0087</a>             row += [[lo.list(),hi.list(),joint_type],array(item.SolveFK([0]*6)).tolist(),array(item.PoseTool()).tolist()]</span>
+<span class="line" id="L88"><a href="#L88">0088</a>             if item not in robots: row.append(item.Joints().list())</span>
+<span class="line" id="L89"><a href="#L89">0089</a>         if typ==5: row.append(array(item.GeometryPose()).tolist())</span>
+<span class="line" id="L90"><a href="#L90">0090</a>         rows.append(row)</span>
+<span class="line" id="L91"><a href="#L91">0091</a>     h=hashlib.sha256(json.dumps([cfg,rows],sort_keys=True).encode())</span>
+<span class="line" id="L92"><a href="#L92">0092</a>     for p in sorted(Path(__file__).parent.glob(&#x27;*.py&#x27;)): h.update(p.read_bytes())</span>
+<span class="line" id="L93"><a href="#L93">0093</a>     for directory in (&#x27;carpeta_stl&#x27;,&#x27;carpeta_modelos&#x27;):</span>
+<span class="line" id="L94"><a href="#L94">0094</a>         for p in sorted(Path(cfg[directory]).rglob(&#x27;*.stl&#x27;)): h.update(p.read_bytes())</span>
+<span class="line" id="L95"><a href="#L95">0095</a>     return h.hexdigest()</span>
+<span class="line" id="L96"><a href="#L96">0096</a> </span>
+<span class="line" id="L97"><a href="#L97">0097</a> </span>
+<span class="line" id="L98"><a href="#L98">0098</a> def check_pair(rdk,robots,b,f):</span>
+<span class="line" id="L99"><a href="#L99">0099</a>     robots[0].setJoints(np.asarray(b).tolist()); robots[1].setJoints(np.asarray(f).tolist())</span>
+<span class="line" id="L100"><a href="#L100">0100</a>     rdk.Update()</span>
+<span class="line" id="L101"><a href="#L101">0101</a>     if rdk.Collisions():</span>
+<span class="line" id="L102"><a href="#L102">0102</a>         names=&#x27;, &#x27;.join(i.Name() for i in rdk.CollisionItems())</span>
+<span class="line" id="L103"><a href="#L103">0103</a>         raise ValueError(&#x27;Colisión: &#x27;+names)</span>
+<span class="line" id="L104"><a href="#L104">0104</a> </span>
+<span class="line" id="L105"><a href="#L105">0105</a> </span>
+<span class="line" id="L106"><a href="#L106">0106</a> def validate(rdk,robots,B,F):</span>
+<span class="line" id="L107"><a href="#L107">0107</a>     last=time.monotonic()</span>
+<span class="line" id="L108"><a href="#L108">0108</a>     for k in range(len(B)):</span>
+<span class="line" id="L109"><a href="#L109">0109</a>         a=max(0,k-1)</span>
+<span class="line" id="L110"><a href="#L110">0110</a>         count=max(1,int(np.ceil(np.max(np.abs(np.r_[B[k]-B[a],F[k]-F[a]])))))</span>
+<span class="line" id="L111"><a href="#L111">0111</a>         for u in np.linspace(0,1,count+1)[1:]:</span>
+<span class="line" id="L112"><a href="#L112">0112</a>             check_pair(rdk,robots,B[a]+u*(B[k]-B[a]),F[a]+u*(F[k]-F[a]))</span>
+<span class="line" id="L113"><a href="#L113">0113</a>         if time.monotonic()-last&gt;5:</span>
+<span class="line" id="L114"><a href="#L114">0114</a>             print(f&#x27;Validando {k+1}/{len(B)}&#x27;,flush=True);last=time.monotonic()</span>
+<span class="line" id="L115"><a href="#L115">0115</a> </span>
+<span class="line" id="L116"><a href="#L116">0116</a> </span>
+<span class="line" id="L117"><a href="#L117">0117</a> def plan(cfg,cache):</span>
+<span class="line" id="L118"><a href="#L118">0118</a>     rdk,robots=connect(cfg); previous=[np.array(r.Joints().list()) for r in robots]</span>
+<span class="line" id="L119"><a href="#L119">0119</a>     hcell=array(rdk.Item(&#x27;CELDA_CHELO&#x27;,3).PoseAbs())</span>
+<span class="line" id="L120"><a href="#L120">0120</a>     B,F,phases=referencias(cfg)</span>
+<span class="line" id="L121"><a href="#L121">0121</a>     transforms=[]</span>
+<span class="line" id="L122"><a href="#L122">0122</a>     for robot,local in zip(robots,(B,F)):</span>
+<span class="line" id="L123"><a href="#L123">0123</a>         base=np.linalg.inv(array(robot.PoseAbs()));tool=np.linalg.inv(array(robot.PoseTool()))</span>
+<span class="line" id="L124"><a href="#L124">0124</a>         transforms.append(np.array([base@hcell@h@tool for h in local]))</span>
+<span class="line" id="L125"><a href="#L125">0125</a>     models=[Cinematica(r) for r in robots]</span>
+<span class="line" id="L126"><a href="#L126">0126</a>     candidates=[m.candidates(H[0],q) for m,H,q in zip(models,transforms,previous)]</span>
+<span class="line" id="L127"><a href="#L127">0127</a>     if not all(candidates): raise RuntimeError(&#x27;Sin IK inicial: revisa agarre/giro/azimut del montaje aceptado.&#x27;)</span>
+<span class="line" id="L128"><a href="#L128">0128</a>     rdk.Render(False); start=time.monotonic(); accepted=None</span>
+<span class="line" id="L129"><a href="#L129">0129</a>     try:</span>
+<span class="line" id="L130"><a href="#L130">0130</a>         for pair in itertools.product(*candidates):</span>
+<span class="line" id="L131"><a href="#L131">0131</a>             paths=[[],[]]; q=[v.copy() for v in pair]</span>
+<span class="line" id="L132"><a href="#L132">0132</a>             try:</span>
+<span class="line" id="L133"><a href="#L133">0133</a>                 for k in range(len(B)):</span>
+<span class="line" id="L134"><a href="#L134">0134</a>                     old=[v.copy() for v in q]</span>
+<span class="line" id="L135"><a href="#L135">0135</a>                     if k:</span>
+<span class="line" id="L136"><a href="#L136">0136</a>                         q=[m.solve(H[k],v) for m,H,v in zip(models,transforms,q)]</span>
+<span class="line" id="L137"><a href="#L137">0137</a>                     steps=max(1,int(np.ceil(np.max(np.abs(np.r_[q[0]-old[0],q[1]-old[1]])))))</span>
+<span class="line" id="L138"><a href="#L138">0138</a>                     for u in np.linspace(0,1,steps+1)[1:]:</span>
+<span class="line" id="L139"><a href="#L139">0139</a>                         check_pair(rdk,robots,old[0]+u*(q[0]-old[0]),old[1]+u*(q[1]-old[1]))</span>
+<span class="line" id="L140"><a href="#L140">0140</a>                     for path,v in zip(paths,q): path.append(v.copy())</span>
+<span class="line" id="L141"><a href="#L141">0141</a>                     if time.monotonic()-start&gt;5:</span>
+<span class="line" id="L142"><a href="#L142">0142</a>                         print(f&#x27;Planificando muestra {k+1}/{len(B)}&#x27;,flush=True);start=time.monotonic()</span>
+<span class="line" id="L143"><a href="#L143">0143</a>                 accepted=paths;break</span>
+<span class="line" id="L144"><a href="#L144">0144</a>             except ValueError as exc:</span>
+<span class="line" id="L145"><a href="#L145">0145</a>                 print(str(exc),flush=True)</span>
+<span class="line" id="L146"><a href="#L146">0146</a>         if accepted is None: raise RuntimeError(&#x27;Ninguna rama válida; no se reproduce.&#x27;)</span>
+<span class="line" id="L147"><a href="#L147">0147</a>         np.savez_compressed(cache,B=accepted[0],F=accepted[1],phases=phases,</span>
+<span class="line" id="L148"><a href="#L148">0148</a>                             dt=cfg[&#x27;dt_plan_s&#x27;],signature=signature(rdk,robots,cfg))</span>
+<span class="line" id="L149"><a href="#L149">0149</a>         print(&#x27;Plan validado y guardado.&#x27;)</span>
+<span class="line" id="L150"><a href="#L150">0150</a>     finally:</span>
+<span class="line" id="L151"><a href="#L151">0151</a>         for r,q in zip(robots,previous): r.setJoints(q.tolist())</span>
+<span class="line" id="L152"><a href="#L152">0152</a>         rdk.Render(True)</span>
+<span class="line" id="L153"><a href="#L153">0153</a> </span>
+<span class="line" id="L154"><a href="#L154">0154</a> </span>
+<span class="line" id="L155"><a href="#L155">0155</a> def load_plan(cfg,cache):</span>
+<span class="line" id="L156"><a href="#L156">0156</a>     rdk,robots=connect(cfg)</span>
+<span class="line" id="L157"><a href="#L157">0157</a>     with np.load(cache,allow_pickle=False) as data: result={k:data[k] for k in data.files}</span>
+<span class="line" id="L158"><a href="#L158">0158</a>     if str(result[&#x27;signature&#x27;])!=signature(rdk,robots,cfg):</span>
+<span class="line" id="L159"><a href="#L159">0159</a>         raise RuntimeError(&#x27;La configuración/escena cambió. Ejecuta montar de nuevo.&#x27;)</span>
+<span class="line" id="L160"><a href="#L160">0160</a>     return rdk,robots,result</span>
+<span class="line" id="L161"><a href="#L161">0161</a> </span>
+<span class="line" id="L162"><a href="#L162">0162</a> </span>
+<span class="line" id="L163"><a href="#L163">0163</a> def simulate(cfg,cache):</span>
+<span class="line" id="L164"><a href="#L164">0164</a>     rdk,robots,data=load_plan(cfg,cache); B,F=data[&#x27;B&#x27;],data[&#x27;F&#x27;];dt=float(data[&#x27;dt&#x27;])</span>
+<span class="line" id="L165"><a href="#L165">0165</a>     for k in range(len(B)):</span>
+<span class="line" id="L166"><a href="#L166">0166</a>         started=time.monotonic(); old=[r.Joints().list() for r in robots]</span>
+<span class="line" id="L167"><a href="#L167">0167</a>         try: check_pair(rdk,robots,B[k],F[k])</span>
+<span class="line" id="L168"><a href="#L168">0168</a>         except Exception:</span>
+<span class="line" id="L169"><a href="#L169">0169</a>             for r,q in zip(robots,old): r.setJoints(q)</span>
+<span class="line" id="L170"><a href="#L170">0170</a>             raise</span>
+<span class="line" id="L171"><a href="#L171">0171</a>         time.sleep(max(0,dt-(time.monotonic()-started)))</span>
+<span class="line" id="L172"><a href="#L172">0172</a>     print(&#x27;Finalizado; tocar reutiliza el plan.&#x27;)</span></pre></html>

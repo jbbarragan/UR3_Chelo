@@ -1,0 +1,517 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>chelo_real_final.py</title><style>body{margin:32px;background:#f6f4ef;color:#222;font:14px monospace}a{color:#796347}pre{line-height:1.6}.line{display:block}.line:target{background:#ead4a9}</style><a href="../index.html">← Reporte</a><h1>chelo_real_final.py</h1><pre><span class="line" id="L1"><a href="#L1">0001</a> &quot;&quot;&quot;R65: RTDE directo, moveJ punto a punto sin buffer de movimiento. Validacion geometrica secuencial; sin sincronizacion musical. Posicionamiento: primero ARCO completo, luego DEDO completo.&quot;&quot;&quot;</span>
+<span class="line" id="L2"><a href="#L2">0002</a> import argparse</span>
+<span class="line" id="L3"><a href="#L3">0003</a> import csv</span>
+<span class="line" id="L4"><a href="#L4">0004</a> from datetime import datetime</span>
+<span class="line" id="L5"><a href="#L5">0005</a> import time</span>
+<span class="line" id="L6"><a href="#L6">0006</a> from concurrent.futures import ThreadPoolExecutor</span>
+<span class="line" id="L7"><a href="#L7">0007</a> from pathlib import Path</span>
+<span class="line" id="L8"><a href="#L8">0008</a> import numpy as np</span>
+<span class="line" id="L9"><a href="#L9">0009</a> from scipy.io import loadmat</span>
+<span class="line" id="L10"><a href="#L10">0010</a> </span>
+<span class="line" id="L11"><a href="#L11">0011</a> ROOT = Path(__file__).resolve().parent</span>
+<span class="line" id="L12"><a href="#L12">0012</a> MAT = ROOT / &#x27;trayectoria_home_verificada.mat&#x27;</span>
+<span class="line" id="L13"><a href="#L13">0013</a> SONG = ROOT / &#x27;trayectoria_verificada.mat&#x27;</span>
+<span class="line" id="L14"><a href="#L14">0014</a> NAMES = (&#x27;UR3_DEDO&#x27;, &#x27;UR3_ARCO&#x27;)  # arco, disco (montaje espejo)</span>
+<span class="line" id="L15"><a href="#L15">0015</a> </span>
+<span class="line" id="L16"><a href="#L16">0016</a> def require(condition, message):</span>
+<span class="line" id="L17"><a href="#L17">0017</a>     if not condition:</span>
+<span class="line" id="L18"><a href="#L18">0018</a>         raise RuntimeError(message)</span>
+<span class="line" id="L19"><a href="#L19">0019</a> </span>
+<span class="line" id="L20"><a href="#L20">0020</a> JOINTS = (&#x27;Base&#x27;,&#x27;Hombro&#x27;,&#x27;Codo&#x27;,&#x27;Muneca 1&#x27;,&#x27;Muneca 2&#x27;,&#x27;Muneca 3&#x27;)</span>
+<span class="line" id="L21"><a href="#L21">0021</a> </span>
+<span class="line" id="L22"><a href="#L22">0022</a> class SafetyFault(RuntimeError):</span>
+<span class="line" id="L23"><a href="#L23">0023</a>     pass</span>
+<span class="line" id="L24"><a href="#L24">0024</a> </span>
+<span class="line" id="L25"><a href="#L25">0025</a> def audit_limits(q, label, report=False):</span>
+<span class="line" id="L26"><a href="#L26">0026</a>     deg = np.rad2deg(np.asarray(q,dtype=float))</span>
+<span class="line" id="L27"><a href="#L27">0027</a>     require(deg.ndim==3 and deg.shape[0]==2 and deg.shape[2]==6 and np.isfinite(deg).all(), &#x27;Matriz articular invalida&#x27;)</span>
+<span class="line" id="L28"><a href="#L28">0028</a>     # Restriccion adicional; conservar tambien el limite anterior en muneca 3.</span>
+<span class="line" id="L29"><a href="#L29">0029</a>     limits=np.array([350.,350.,350.,350.,350.,360.])</span>
+<span class="line" id="L30"><a href="#L30">0030</a>     if report:</span>
+<span class="line" id="L31"><a href="#L31">0031</a>         for i,name in enumerate(NAMES):</span>
+<span class="line" id="L32"><a href="#L32">0032</a>             for j,joint in enumerate(JOINTS):</span>
+<span class="line" id="L33"><a href="#L33">0033</a>                 print(&#x27;%s %s: min %.3f max %.3f limite Python +/-%.0f deg&#x27;%(name,joint,deg[i,:,j].min(),deg[i,:,j].max(),limits[j]))</span>
+<span class="line" id="L34"><a href="#L34">0034</a>     bad=np.argwhere(np.abs(deg)&gt;limits)</span>
+<span class="line" id="L35"><a href="#L35">0035</a>     if len(bad):</span>
+<span class="line" id="L36"><a href="#L36">0036</a>         i,k,j=bad[0]</span>
+<span class="line" id="L37"><a href="#L37">0037</a>         raise SafetyFault(&#x27;%s: %s muestra %d %s = %.4f grados, fuera de margen +/-%.0f&#x27;%(label,NAMES[i],k+1,JOINTS[j],deg[i,k,j],limits[j]))</span>
+<span class="line" id="L38"><a href="#L38">0038</a>     if deg.shape[1]&gt;1:</span>
+<span class="line" id="L39"><a href="#L39">0039</a>         jumps=np.argwhere(np.abs(np.diff(deg,axis=1))&gt;180.)</span>
+<span class="line" id="L40"><a href="#L40">0040</a>         if len(jumps):</span>
+<span class="line" id="L41"><a href="#L41">0041</a>             i,k,j=jumps[0]</span>
+<span class="line" id="L42"><a href="#L42">0042</a>             raise SafetyFault(&#x27;%s: discontinuidad %s %s muestras %d-%d: %.3f grados&#x27;%(label,NAMES[i],JOINTS[j],k+1,k+2,deg[i,k+1,j]-deg[i,k,j]))</span>
+<span class="line" id="L43"><a href="#L43">0043</a> </span>
+<span class="line" id="L44"><a href="#L44">0044</a> def safe_state(r,label):</span>
+<span class="line" id="L45"><a href="#L45">0045</a>     require(r.isConnected(),label+&#x27;: RTDE desconectado&#x27;)</span>
+<span class="line" id="L46"><a href="#L46">0046</a>     mode,safety=r.getRobotMode(),r.getSafetyMode()</span>
+<span class="line" id="L47"><a href="#L47">0047</a>     if mode!=7 or safety!=1:</span>
+<span class="line" id="L48"><a href="#L48">0048</a>         raise SafetyFault(&#x27;%s: robot=%s seguridad=%s; NO reintentar ni desbloquear automaticamente&#x27;%(label,mode,safety))</span>
+<span class="line" id="L49"><a href="#L49">0049</a> </span>
+<span class="line" id="L50"><a href="#L50">0050</a> def load_path():</span>
+<span class="line" id="L51"><a href="#L51">0051</a>     require(MAT.is_file() and SONG.is_file(), &#x27;Faltan los dos MAT originales de R43&#x27;)</span>
+<span class="line" id="L52"><a href="#L52">0052</a>     d, song = loadmat(MAT), loadmat(SONG)</span>
+<span class="line" id="L53"><a href="#L53">0053</a>     for k in (&#x27;QB&#x27;,&#x27;QF&#x27;,&#x27;dt&#x27;,&#x27;Hcelda&#x27;,&#x27;beta_disco_deg&#x27;):</span>
+<span class="line" id="L54"><a href="#L54">0054</a>         require(k in d and k in song, &#x27;Falta variable MAT: &#x27;+k)</span>
+<span class="line" id="L55"><a href="#L55">0055</a>         require(np.allclose(d[k],song[k],atol=1e-8,rtol=0) if k==&#x27;Hcelda&#x27; else np.array_equal(d[k],song[k]), &#x27;MAT HOME no corresponde a cancion: &#x27;+k)</span>
+<span class="line" id="L56"><a href="#L56">0056</a>     for hkey,skey,tkey in [(&#x27;QBhome&#x27;,&#x27;QB&#x27;,&#x27;QBtotal&#x27;),(&#x27;QFhome&#x27;,&#x27;QF&#x27;,&#x27;QFtotal&#x27;)]:</span>
+<span class="line" id="L57"><a href="#L57">0057</a>         home, orig, total = (np.asarray(d[k],dtype=float) for k in (hkey,skey,tkey))</span>
+<span class="line" id="L58"><a href="#L58">0058</a>         require(all(a.ndim==2 and a.shape[0]==6 and a.shape[1]&gt;=2 and np.isfinite(a).all() for a in (home,orig,total)), &#x27;MAT invalido: &#x27;+hkey)</span>
+<span class="line" id="L59"><a href="#L59">0059</a>         require(np.array_equal(home[:,-1],orig[:,0]), &#x27;Union HOME/cancion invalida&#x27;)</span>
+<span class="line" id="L60"><a href="#L60">0060</a>         require(np.array_equal(total,np.concatenate((home[:,:-1],orig),axis=1)), &#x27;MAT total alterado&#x27;)</span>
+<span class="line" id="L61"><a href="#L61">0061</a>     b,f = d[&#x27;QBtotal&#x27;],d[&#x27;QFtotal&#x27;]</span>
+<span class="line" id="L62"><a href="#L62">0062</a>     require(b.shape==f.shape and d[&#x27;QBhome&#x27;].shape==d[&#x27;QFhome&#x27;].shape, &#x27;Robots no sincronizados&#x27;)</span>
+<span class="line" id="L63"><a href="#L63">0063</a>     dt=float(d[&#x27;dt&#x27;].item()); h=np.asarray(d[&#x27;Hcelda&#x27;],dtype=float)</span>
+<span class="line" id="L64"><a href="#L64">0064</a>     require(np.isfinite(dt) and dt&gt;0 and h.shape==(4,4) and np.isfinite(h).all(), &#x27;Tiempo o pose invalida&#x27;)</span>
+<span class="line" id="L65"><a href="#L65">0065</a>     require(float(d[&#x27;beta_disco_deg&#x27;].item())==75, &#x27;Se esperaba contacto borde&#x27;)</span>
+<span class="line" id="L66"><a href="#L66">0066</a>     return np.deg2rad(np.stack((b.T,f.T),axis=0)),dt,h,d[&#x27;QBhome&#x27;].shape[1]-1</span>
+<span class="line" id="L67"><a href="#L67">0067</a> </span>
+<span class="line" id="L68"><a href="#L68">0068</a> </span>
+<span class="line" id="L69"><a href="#L69">0069</a> def pose_array(pose):</span>
+<span class="line" id="L70"><a href="#L70">0070</a>     return np.array([[pose[i,j] for j in range(4)] for i in range(4)], dtype=float)</span>
+<span class="line" id="L71"><a href="#L71">0071</a> </span>
+<span class="line" id="L72"><a href="#L72">0072</a> def verify_pose(pose, expected, label):</span>
+<span class="line" id="L73"><a href="#L73">0073</a>     actual = pose_array(pose)</span>
+<span class="line" id="L74"><a href="#L74">0074</a>     if not np.allclose(actual, expected, atol=1e-4, rtol=0):</span>
+<span class="line" id="L75"><a href="#L75">0075</a>         print(label, &#x27;\nRoboDK:\n&#x27;, actual, &#x27;\nEsperada:\n&#x27;, expected)</span>
+<span class="line" id="L76"><a href="#L76">0076</a>         print(&#x27;Diferencia de traslacion (mm):&#x27;, actual[:3,3]-expected[:3,3])</span>
+<span class="line" id="L77"><a href="#L77">0077</a>         raise RuntimeError(label + &#x27;: pose distinta; volver a montar con el mismo MAT&#x27;)</span>
+<span class="line" id="L78"><a href="#L78">0078</a> </span>
+<span class="line" id="L79"><a href="#L79">0079</a> def preflight(q, dt, h):</span>
+<span class="line" id="L80"><a href="#L80">0080</a>     from robodk.robolink import Robolink, ITEM_TYPE_ROBOT, ITEM_TYPE_FRAME, ITEM_TYPE_OBJECT, RUNMODE_SIMULATE</span>
+<span class="line" id="L81"><a href="#L81">0081</a>     rdk = Robolink()</span>
+<span class="line" id="L82"><a href="#L82">0082</a>     rdk.setRunMode(RUNMODE_SIMULATE)</span>
+<span class="line" id="L83"><a href="#L83">0083</a>     robots = [rdk.Item(n, ITEM_TYPE_ROBOT) for n in NAMES]</span>
+<span class="line" id="L84"><a href="#L84">0084</a>     frame = rdk.Item(&#x27;CELDA_CHELO&#x27;, ITEM_TYPE_FRAME)</span>
+<span class="line" id="L85"><a href="#L85">0085</a>     require(all(r.Valid() for r in robots) and frame.Valid(), &#x27;Primero montar con MATLAB&#x27;)</span>
+<span class="line" id="L86"><a href="#L86">0086</a>     verify_pose(frame.PoseAbs(), h, &#x27;CELDA_CHELO&#x27;)</span>
+<span class="line" id="L87"><a href="#L87">0087</a>     for r, x in zip(robots, (-400,600)):</span>
+<span class="line" id="L88"><a href="#L88">0088</a>         expected = np.eye(4); expected[:3,3] = [x,380,800]</span>
+<span class="line" id="L89"><a href="#L89">0089</a>         verify_pose(r.PoseAbs(), expected, &#x27;Base &#x27;+r.Name())</span>
+<span class="line" id="L90"><a href="#L90">0090</a>     for n in (&#x27;CHELO_CUERPO&#x27;,&#x27;CHELO_DIAPASON&#x27;,&#x27;CHELO_CUERDAS&#x27;,&#x27;CHELO_DETALLES&#x27;,&#x27;ARCO_GEOMETRIA&#x27;,&#x27;DEDO_GEOMETRIA&#x27;,&#x27;MESA_TABLA&#x27;,&#x27;SUELO_CHELO&#x27;,&#x27;CHELO_PICA&#x27;):</span>
+<span class="line" id="L91"><a href="#L91">0091</a>         require(rdk.Item(n, ITEM_TYPE_OBJECT).Valid(), &#x27;Falta objeto &#x27;+n)</span>
+<span class="line" id="L92"><a href="#L92">0092</a>     # TCP exactos del MATLAB final: arco Rz(-139), Z=130.4 mm; disco Z=69 mm.</span>
+<span class="line" id="L93"><a href="#L93">0093</a>     psi = np.deg2rad(-139.)</span>
+<span class="line" id="L94"><a href="#L94">0094</a>     tb = np.eye(4); tb[:3,:3] = [[np.cos(psi),-np.sin(psi),0],[np.sin(psi),np.cos(psi),0],[0,0,1]]; tb[2,3] = 130.4</span>
+<span class="line" id="L95"><a href="#L95">0095</a>     tf = np.eye(4); tf[2,3] = 69.</span>
+<span class="line" id="L96"><a href="#L96">0096</a>     for r, expected in zip(robots, (tb,tf)):</span>
+<span class="line" id="L97"><a href="#L97">0097</a>         verify_pose(r.PoseTool(), expected, &#x27;TCP &#x27;+r.Name())</span>
+<span class="line" id="L98"><a href="#L98">0098</a>     # El mapa de pares de colision debe ser el del montaje MATLAB.</span>
+<span class="line" id="L99"><a href="#L99">0099</a>     rdk.setCollisionActive(1)</span>
+<span class="line" id="L100"><a href="#L100">0100</a>     def sim_joints(r):</span>
+<span class="line" id="L101"><a href="#L101">0101</a>         j = r.SimulatorJoints()</span>
+<span class="line" id="L102"><a href="#L102">0102</a>         return j.list() if hasattr(j, &quot;list&quot;) else list(j)</span>
+<span class="line" id="L103"><a href="#L103">0103</a>     old = [sim_joints(r) for r in robots]</span>
+<span class="line" id="L104"><a href="#L104">0104</a>     try:</span>
+<span class="line" id="L105"><a href="#L105">0105</a>         rdk.Render(False)</span>
+<span class="line" id="L106"><a href="#L106">0106</a>         for k in range(q.shape[1]):</span>
+<span class="line" id="L107"><a href="#L107">0107</a>             if k%100==0 or k==q.shape[1]-1: print(f&quot;Preflight: {k+1}/{q.shape[1]}&quot;,flush=True)</span>
+<span class="line" id="L108"><a href="#L108">0108</a>             prev = q[:,max(0,k-1),:]; target = q[:,k,:]</span>
+<span class="line" id="L109"><a href="#L109">0109</a>             n = max(1,int(np.ceil(np.max(np.abs(target-prev))/np.deg2rad(.1))))</span>
+<span class="line" id="L110"><a href="#L110">0110</a>             for j in range(1,n+1):</span>
+<span class="line" id="L111"><a href="#L111">0111</a>                 sample = prev+(target-prev)*j/n</span>
+<span class="line" id="L112"><a href="#L112">0112</a>                 for r, a in zip(robots, sample): r.setJoints(np.rad2deg(a).tolist())</span>
+<span class="line" id="L113"><a href="#L113">0113</a>                 require(rdk.Collisions()==0, f&#x27;Colision simulada en muestra {k+1}, subpaso {j}&#x27;)</span>
+<span class="line" id="L114"><a href="#L114">0114</a>     finally:</span>
+<span class="line" id="L115"><a href="#L115">0115</a>         for r,a in zip(robots,old): r.setJoints(a)</span>
+<span class="line" id="L116"><a href="#L116">0116</a>         rdk.Render(True)</span>
+<span class="line" id="L117"><a href="#L117">0117</a>     print(&#x27;Preflight sin colisiones en el mapa activo. No certifica seguridad fisica.&#x27;)</span>
+<span class="line" id="L118"><a href="#L118">0118</a> </span>
+<span class="line" id="L119"><a href="#L119">0119</a> def state(r, label=&#x27;Robot&#x27;):</span>
+<span class="line" id="L120"><a href="#L120">0120</a>     safe_state(r,label)</span>
+<span class="line" id="L121"><a href="#L121">0121</a>     a = np.asarray(r.getActualQ(),dtype=float)</span>
+<span class="line" id="L122"><a href="#L122">0122</a>     require(a.shape==(6,) and np.isfinite(a).all(), &#x27;Telemetria invalida&#x27;)</span>
+<span class="line" id="L123"><a href="#L123">0123</a>     return a</span>
+<span class="line" id="L124"><a href="#L124">0124</a> </span>
+<span class="line" id="L125"><a href="#L125">0125</a> </span>
+<span class="line" id="L126"><a href="#L126">0126</a> def selected_samples(q, offset, end, n_home, step_deg):</span>
+<span class="line" id="L127"><a href="#L127">0127</a>     # Select original samples, never change their joint values or wrap angles.</span>
+<span class="line" id="L128"><a href="#L128">0128</a>     # Preserve phase endpoints and validate the NEW sequential path separately.</span>
+<span class="line" id="L129"><a href="#L129">0129</a>     out=[offset]; threshold=np.deg2rad(step_deg)</span>
+<span class="line" id="L130"><a href="#L130">0130</a>     for k in range(offset+1,end):</span>
+<span class="line" id="L131"><a href="#L131">0131</a>         if k==n_home or k==end-1 or np.max(np.abs(q[:,k]-q[:,out[-1]]))&gt;=threshold:</span>
+<span class="line" id="L132"><a href="#L132">0132</a>             out.append(k)</span>
+<span class="line" id="L133"><a href="#L133">0133</a>     return out</span>
+<span class="line" id="L134"><a href="#L134">0134</a> </span>
+<span class="line" id="L135"><a href="#L135">0135</a> def sequential(actual, q, indices=None, block=1, n_pos=0):</span>
+<span class="line" id="L136"><a href="#L136">0136</a>     # Las primeras n_pos muestras (fase de posicionamiento, HOME -&gt; inicio de la</span>
+<span class="line" id="L137"><a href="#L137">0137</a>     # cancion) se ordenan en UN solo bloque: primero el ARCO completo y despues</span>
+<span class="line" id="L138"><a href="#L138">0138</a>     # el DEDO/disco completo. El resto (cancion) conserva el orden por bloques</span>
+<span class="line" id="L139"><a href="#L139">0139</a>     # de `block` muestras (arco y luego disco). block=1 reproduce el orden</span>
+<span class="line" id="L140"><a href="#L140">0140</a>     # alternado original. La ruta realmente ordenada se valida despues con</span>
+<span class="line" id="L141"><a href="#L141">0141</a>     # preflight (RoboDK).</span>
+<span class="line" id="L142"><a href="#L142">0142</a>     points=[actual.copy()]; labels=[&#x27;inicio&#x27;]; active=[-1]</span>
+<span class="line" id="L143"><a href="#L143">0143</a>     n=q.shape[1]</span>
+<span class="line" id="L144"><a href="#L144">0144</a>     bounds=[(0,min(n_pos,n))] if n_pos&gt;0 else []</span>
+<span class="line" id="L145"><a href="#L145">0145</a>     bounds+=[(b0,min(b0+block,n)) for b0 in range(min(n_pos,n),n,block)]</span>
+<span class="line" id="L146"><a href="#L146">0146</a>     for b0,b1 in bounds:</span>
+<span class="line" id="L147"><a href="#L147">0147</a>         for i in range(2):   # i=0 arco, i=1 dedo</span>
+<span class="line" id="L148"><a href="#L148">0148</a>             for k in range(b0,b1):</span>
+<span class="line" id="L149"><a href="#L149">0149</a>                 x=points[-1].copy(); x[i]=q[i,k]</span>
+<span class="line" id="L150"><a href="#L150">0150</a>                 if np.array_equal(x,points[-1]): continue</span>
+<span class="line" id="L151"><a href="#L151">0151</a>                 points.append(x); labels.append(&#x27;muestra %d, %s&#x27; % ((indices[k]+1 if indices is not None else k+1),NAMES[i])); active.append(i)</span>
+<span class="line" id="L152"><a href="#L152">0152</a>     return np.stack(points,axis=1),labels,active</span>
+<span class="line" id="L153"><a href="#L153">0153</a> </span>
+<span class="line" id="L154"><a href="#L154">0154</a> </span>
+<span class="line" id="L155"><a href="#L155">0155</a> def trapezoid(S, v, a):</span>
+<span class="line" id="L156"><a href="#L156">0156</a>     # Perfil de velocidad trapezoidal/triangular s(t) sobre longitud S (norma infinito articular).</span>
+<span class="line" id="L157"><a href="#L157">0157</a>     ta=v/a; sa=.5*a*ta*ta</span>
+<span class="line" id="L158"><a href="#L158">0158</a>     if S&gt;=2*sa:</span>
+<span class="line" id="L159"><a href="#L159">0159</a>         tc=(S-2*sa)/v; T=2*ta+tc</span>
+<span class="line" id="L160"><a href="#L160">0160</a>         def s_of(t):</span>
+<span class="line" id="L161"><a href="#L161">0161</a>             if t&lt;=ta: return .5*a*t*t</span>
+<span class="line" id="L162"><a href="#L162">0162</a>             if t&lt;=ta+tc: return sa+v*(t-ta)</span>
+<span class="line" id="L163"><a href="#L163">0163</a>             td=min(t-ta-tc,ta); return sa+v*tc+v*td-.5*a*td*td</span>
+<span class="line" id="L164"><a href="#L164">0164</a>     else:</span>
+<span class="line" id="L165"><a href="#L165">0165</a>         vp=np.sqrt(a*S); ta=vp/a; T=2*ta</span>
+<span class="line" id="L166"><a href="#L166">0166</a>         def s_of(t):</span>
+<span class="line" id="L167"><a href="#L167">0167</a>             if t&lt;=ta: return .5*a*t*t</span>
+<span class="line" id="L168"><a href="#L168">0168</a>             td=min(t-ta,ta); return .5*a*ta*ta+vp*td-.5*a*td*td</span>
+<span class="line" id="L169"><a href="#L169">0169</a>     return T,s_of</span>
+<span class="line" id="L170"><a href="#L170">0170</a> </span>
+<span class="line" id="L171"><a href="#L171">0171</a> def poly_dev(pos, pts):</span>
+<span class="line" id="L172"><a href="#L172">0172</a>     # Distancia (norma infinito) de pos a la poligonal articular validada pts.</span>
+<span class="line" id="L173"><a href="#L173">0173</a>     a=pts[:-1]; d=pts[1:]-a</span>
+<span class="line" id="L174"><a href="#L174">0174</a>     den=np.einsum(&#x27;ij,ij-&gt;i&#x27;,d,d)</span>
+<span class="line" id="L175"><a href="#L175">0175</a>     u=np.clip(np.einsum(&#x27;ij,ij-&gt;i&#x27;,pos-a,d)/den,0,1)</span>
+<span class="line" id="L176"><a href="#L176">0176</a>     return float(np.min(np.max(np.abs(pos-(a+d*u[:,None])),axis=1)))</span>
+<span class="line" id="L177"><a href="#L177">0177</a> </span>
+<span class="line" id="L178"><a href="#L178">0178</a> </span>
+<span class="line" id="L179"><a href="#L179">0179</a> def return_home(actual, home, step_deg):</span>
+<span class="line" id="L180"><a href="#L180">0180</a>     # No automatic IK or wrapping. Reject ambiguous large rotations; supervised recovery needed.</span>
+<span class="line" id="L181"><a href="#L181">0181</a>     require(np.max(np.abs(home-actual))&lt;=np.deg2rad(180),&#x27;Retorno HOME requiere giro superior a 180 grados; preparar ruta de recuperacion supervisada&#x27;)</span>
+<span class="line" id="L182"><a href="#L182">0182</a>     points=[actual.copy()]; labels=[&#x27;inicio&#x27;]; active=[-1]</span>
+<span class="line" id="L183"><a href="#L183">0183</a>     for i in range(2):</span>
+<span class="line" id="L184"><a href="#L184">0184</a>         start=points[-1].copy()</span>
+<span class="line" id="L185"><a href="#L185">0185</a>         delta=home[i]-start[i]</span>
+<span class="line" id="L186"><a href="#L186">0186</a>         if np.max(np.abs(delta))&lt;1e-12: continue</span>
+<span class="line" id="L187"><a href="#L187">0187</a>         n=max(1,int(np.ceil(np.max(np.abs(delta))/np.deg2rad(step_deg))))</span>
+<span class="line" id="L188"><a href="#L188">0188</a>         for j in range(1,n+1):</span>
+<span class="line" id="L189"><a href="#L189">0189</a>             x=start.copy(); x[i]=home[i] if j==n else start[i]+delta*j/n</span>
+<span class="line" id="L190"><a href="#L190">0190</a>             points.append(x); labels.append(&#x27;muestra 1, %s HOME %d/%d&#x27;%(NAMES[i],j,n)); active.append(i)</span>
+<span class="line" id="L191"><a href="#L191">0191</a>     return np.stack(points,axis=1),labels,active</span>
+<span class="line" id="L192"><a href="#L192">0192</a> </span>
+<span class="line" id="L193"><a href="#L193">0193</a> </span>
+<span class="line" id="L194"><a href="#L194">0194</a> def real(args,q,dt,h,n_home):</span>
+<span class="line" id="L195"><a href="#L195">0195</a>     from rtde_receive import RTDEReceiveInterface</span>
+<span class="line" id="L196"><a href="#L196">0196</a>     ips=(args.ip_arco,args.ip_disco)</span>
+<span class="line" id="L197"><a href="#L197">0197</a>     require(ips[0]!=ips[1],&#x27;IP duplicada&#x27;)</span>
+<span class="line" id="L198"><a href="#L198">0198</a>     receivers=[]; controls=[]; moving=False; last_ok=None</span>
+<span class="line" id="L199"><a href="#L199">0199</a>     VMAX=args.vmax  # rad/s, tope absoluto de velocidad articular</span>
+<span class="line" id="L200"><a href="#L200">0200</a>     logdir=Path(args.log_dir) if args.log_dir else ROOT</span>
+<span class="line" id="L201"><a href="#L201">0201</a>     logdir.mkdir(parents=True,exist_ok=True)</span>
+<span class="line" id="L202"><a href="#L202">0202</a>     logpath=logdir / (&#x27;R65_RTDE_&#x27;+datetime.now().strftime(&#x27;%Y%m%d_%H%M%S_%f&#x27;)+&#x27;.csv&#x27;)</span>
+<span class="line" id="L203"><a href="#L203">0203</a>     log=logpath.open(&#x27;w&#x27;,newline=&#x27;&#x27;,encoding=&#x27;utf-8&#x27;,buffering=1&lt;&lt;20)</span>
+<span class="line" id="L204"><a href="#L204">0204</a>     writer=csv.writer(log)</span>
+<span class="line" id="L205"><a href="#L205">0205</a>     writer.writerow([&#x27;host_iso&#x27;,&#x27;event&#x27;,&#x27;robot&#x27;,&#x27;ip&#x27;,&#x27;controller_s&#x27;,&#x27;robot_mode&#x27;,&#x27;safety_mode&#x27;,&#x27;q_deg&#x27;,&#x27;target_q_deg&#x27;,&#x27;command_deg&#x27;,&#x27;qd_rad_s&#x27;,&#x27;current_A&#x27;,&#x27;speed_scaling&#x27;,&#x27;target_speed_fraction&#x27;,&#x27;detail&#x27;])</span>
+<span class="line" id="L206"><a href="#L206">0206</a>     log.flush()</span>
+<span class="line" id="L207"><a href="#L207">0207</a>     print(&#x27;Registro:&#x27;,logpath,flush=True)</span>
+<span class="line" id="L208"><a href="#L208">0208</a>     def record(event,command=None,detail=&#x27;&#x27;,flush=True):</span>
+<span class="line" id="L209"><a href="#L209">0209</a>         def get(r,name,deg=False):</span>
+<span class="line" id="L210"><a href="#L210">0210</a>             try:</span>
+<span class="line" id="L211"><a href="#L211">0211</a>                 v=getattr(r,name)()</span>
+<span class="line" id="L212"><a href="#L212">0212</a>                 if deg: v=np.rad2deg(v).tolist()</span>
+<span class="line" id="L213"><a href="#L213">0213</a>                 return v</span>
+<span class="line" id="L214"><a href="#L214">0214</a>             except Exception: return &#x27;&#x27;</span>
+<span class="line" id="L215"><a href="#L215">0215</a>         for j,r in enumerate(receivers):</span>
+<span class="line" id="L216"><a href="#L216">0216</a>             writer.writerow([datetime.now().isoformat(timespec=&#x27;milliseconds&#x27;),event,NAMES[j],ips[j],get(r,&#x27;getTimestamp&#x27;),get(r,&#x27;getRobotMode&#x27;),get(r,&#x27;getSafetyMode&#x27;),get(r,&#x27;getActualQ&#x27;,True),get(r,&#x27;getTargetQ&#x27;,True),&#x27;&#x27; if command is None else np.rad2deg(command[j]).tolist(),get(r,&#x27;getActualQd&#x27;),get(r,&#x27;getActualCurrent&#x27;),get(r,&#x27;getSpeedScaling&#x27;),get(r,&#x27;getTargetSpeedFraction&#x27;),detail])</span>
+<span class="line" id="L217"><a href="#L217">0217</a>         if flush: log.flush()</span>
+<span class="line" id="L218"><a href="#L218">0218</a> </span>
+<span class="line" id="L219"><a href="#L219">0219</a>     def read():</span>
+<span class="line" id="L220"><a href="#L220">0220</a>         return np.stack([state(r,n) for r,n in zip(receivers,NAMES)])</span>
+<span class="line" id="L221"><a href="#L221">0221</a>     def close_receivers():</span>
+<span class="line" id="L222"><a href="#L222">0222</a>         while receivers:</span>
+<span class="line" id="L223"><a href="#L223">0223</a>             r=receivers.pop()</span>
+<span class="line" id="L224"><a href="#L224">0224</a>             try: r.disconnect()</span>
+<span class="line" id="L225"><a href="#L225">0225</a>             except Exception as e: print(&#x27;Cierre RTDE:&#x27;,e,flush=True)</span>
+<span class="line" id="L226"><a href="#L226">0226</a>     def open_receivers():</span>
+<span class="line" id="L227"><a href="#L227">0227</a>         # Reintentos solo antes del movimiento; nunca reanudar automaticamente.</span>
+<span class="line" id="L228"><a href="#L228">0228</a>         for attempt in range(3):</span>
+<span class="line" id="L229"><a href="#L229">0229</a>             close_receivers()</span>
+<span class="line" id="L230"><a href="#L230">0230</a>             try:</span>
+<span class="line" id="L231"><a href="#L231">0231</a>                 for ip in ips:</span>
+<span class="line" id="L232"><a href="#L232">0232</a>                     print(&#x27;Recepcion RTDE:&#x27;,ip,flush=True)</span>
+<span class="line" id="L233"><a href="#L233">0233</a>                     receivers.append(RTDEReceiveInterface(ip))</span>
+<span class="line" id="L234"><a href="#L234">0234</a>                 time.sleep(.5)</span>
+<span class="line" id="L235"><a href="#L235">0235</a>                 require(all(hasattr(r,&#x27;getTimestamp&#x27;) for r in receivers),&#x27;Sin timestamp RTDE&#x27;)</span>
+<span class="line" id="L236"><a href="#L236">0236</a>                 stamps=[float(r.getTimestamp()) for r in receivers]</span>
+<span class="line" id="L237"><a href="#L237">0237</a>                 deadline=time.monotonic()+2.</span>
+<span class="line" id="L238"><a href="#L238">0238</a>                 while time.monotonic()&lt;deadline:</span>
+<span class="line" id="L239"><a href="#L239">0239</a>                     positions=read()</span>
+<span class="line" id="L240"><a href="#L240">0240</a>                     if all(float(r.getTimestamp())&gt;t for r,t in zip(receivers,stamps)):</span>
+<span class="line" id="L241"><a href="#L241">0241</a>                         return positions</span>
+<span class="line" id="L242"><a href="#L242">0242</a>                     time.sleep(.05)</span>
+<span class="line" id="L243"><a href="#L243">0243</a>                 raise RuntimeError(&#x27;Telemetria inicial sin actualizacion&#x27;)</span>
+<span class="line" id="L244"><a href="#L244">0244</a>             except SafetyFault as e:</span>
+<span class="line" id="L245"><a href="#L245">0245</a>                 record(&quot;SAFETY&quot;,detail=str(e))</span>
+<span class="line" id="L246"><a href="#L246">0246</a>                 close_receivers()</span>
+<span class="line" id="L247"><a href="#L247">0247</a>                 raise</span>
+<span class="line" id="L248"><a href="#L248">0248</a>             except Exception as e:</span>
+<span class="line" id="L249"><a href="#L249">0249</a>                 close_receivers()</span>
+<span class="line" id="L250"><a href="#L250">0250</a>                 print(&#x27;Recepcion intento %d/3: %s&#x27;%(attempt+1,e),flush=True)</span>
+<span class="line" id="L251"><a href="#L251">0251</a>                 if attempt==2: raise</span>
+<span class="line" id="L252"><a href="#L252">0252</a>                 time.sleep(.5)</span>
+<span class="line" id="L253"><a href="#L253">0253</a>     def stop():</span>
+<span class="line" id="L254"><a href="#L254">0254</a>         for c in controls:</span>
+<span class="line" id="L255"><a href="#L255">0255</a>             try: c.servoStop(2.0)</span>
+<span class="line" id="L256"><a href="#L256">0256</a>             except Exception as e: print(&#x27;servoStop no confirmado:&#x27;,e,flush=True)</span>
+<span class="line" id="L257"><a href="#L257">0257</a>             try: c.stopJ(.5)</span>
+<span class="line" id="L258"><a href="#L258">0258</a>             except Exception as e: print(&#x27;Parada no confirmada:&#x27;,e,flush=True)</span>
+<span class="line" id="L259"><a href="#L259">0259</a>     try:</span>
+<span class="line" id="L260"><a href="#L260">0260</a>         actual=open_receivers(); home=q[:,0,:]</span>
+<span class="line" id="L261"><a href="#L261">0261</a>         record(&quot;INITIAL&quot;)</span>
+<span class="line" id="L262"><a href="#L262">0262</a>         audit_limits(actual[:,None,:],&quot;Posicion real&quot;)</span>
+<span class="line" id="L263"><a href="#L263">0263</a>         for n,ip,a,b in zip(NAMES,ips,actual,home):</span>
+<span class="line" id="L264"><a href="#L264">0264</a>             print(n,ip,&#x27;actual grados:&#x27;,np.round(np.rad2deg(a),3),&#x27;HOME:&#x27;,np.round(np.rad2deg(b),3))</span>
+<span class="line" id="L265"><a href="#L265">0265</a>         if args.mode in (&#x27;check&#x27;,&#x27;montar&#x27;,&#x27;resume-info&#x27;):</span>
+<span class="line" id="L266"><a href="#L266">0266</a>             if args.mode==&#x27;resume-info&#x27;:</span>
+<span class="line" id="L267"><a href="#L267">0267</a>                 errors=np.max(np.abs(q-actual[:,None,:]),axis=(0,2))</span>
+<span class="line" id="L268"><a href="#L268">0268</a>                 for idx in np.argsort(errors)[:10]:</span>
+<span class="line" id="L269"><a href="#L269">0269</a>                     print(&#x27;Muestra %d: error max %.5f grados&#x27;%(idx+1,np.rad2deg(errors[idx])))</span>
+<span class="line" id="L270"><a href="#L270">0270</a>                 print(&#x27;Solo lectura. Elegir muestra coherente con el ultimo avance observado.&#x27;)</span>
+<span class="line" id="L271"><a href="#L271">0271</a>             return</span>
+<span class="line" id="L272"><a href="#L272">0272</a>         if args.resume_sample is None:</span>
+<span class="line" id="L273"><a href="#L273">0273</a>             print(&#x27;Retorno automatico a HOME desde postura medida; sujeto a validacion de toda la ruta.&#x27;,flush=True)</span>
+<span class="line" id="L274"><a href="#L274">0274</a>         else:</span>
+<span class="line" id="L275"><a href="#L275">0275</a>             require(args.mode in (&#x27;posicionar&#x27;,&#x27;real&#x27;),&#x27;Reanudacion solo para posicionar o real&#x27;)</span>
+<span class="line" id="L276"><a href="#L276">0276</a>             require(1&lt;=args.resume_sample&lt;=q.shape[1],&#x27;Muestra fuera de rango&#x27;)</span>
+<span class="line" id="L277"><a href="#L277">0277</a>             require(np.max(np.abs(actual-q[:,args.resume_sample-1,:]))&lt;=np.deg2rad(args.resume_tol_deg),&#x27;Posicion no coincide con muestra de reanudacion (%.2f grados)&#x27;%args.resume_tol_deg)</span>
+<span class="line" id="L278"><a href="#L278">0278</a>         audit_limits(q,&quot;MAT completo&quot;)</span>
+<span class="line" id="L279"><a href="#L279">0279</a>         if args.mode in (&#x27;home&#x27;,&#x27;home-preflight&#x27;): requested=q[:,:1,:]</span>
+<span class="line" id="L280"><a href="#L280">0280</a>         elif args.mode==&#x27;posicionar&#x27;: requested=q[:,:n_home+1,:]</span>
+<span class="line" id="L281"><a href="#L281">0281</a>         else: requested=q</span>
+<span class="line" id="L282"><a href="#L282">0282</a>         offset=0 if args.resume_sample is None else args.resume_sample-1</span>
+<span class="line" id="L283"><a href="#L283">0283</a>         require(offset&lt;requested.shape[1],&#x27;Muestra fuera de fase solicitada&#x27;)</span>
+<span class="line" id="L284"><a href="#L284">0284</a>         indices=selected_samples(q,offset,requested.shape[1],n_home,args.step_deg)</span>
+<span class="line" id="L285"><a href="#L285">0285</a>         n_pos=sum(1 for k in indices if k&lt;=n_home)   # muestras de la fase de posicionamiento (arco completo, luego dedo completo)</span>
+<span class="line" id="L286"><a href="#L286">0286</a>         if args.resume_sample is None:</span>
+<span class="line" id="L287"><a href="#L287">0287</a>             # Return one arm at a time, in bounded increments, without angular wrapping.</span>
+<span class="line" id="L288"><a href="#L288">0288</a>             hp,hl,ha=return_home(actual,home,args.step_deg)</span>
+<span class="line" id="L289"><a href="#L289">0289</a>             tail,tl,ta=sequential(home,q[:,indices,:],indices,args.block,n_pos)</span>
+<span class="line" id="L290"><a href="#L290">0290</a>             path=np.concatenate((hp,tail[:,1:,:]),axis=1)</span>
+<span class="line" id="L291"><a href="#L291">0291</a>             labels=hl+tl[1:]; active=ha+ta[1:]; home_end=hp.shape[1]-1</span>
+<span class="line" id="L292"><a href="#L292">0292</a>             print(&#x27;Retorno HOME: %d destinos; despues: %d destinos&#x27;%(home_end,len(labels)-1-home_end),flush=True)</span>
+<span class="line" id="L293"><a href="#L293">0293</a>         else:</span>
+<span class="line" id="L294"><a href="#L294">0294</a>             path,labels,active=sequential(actual,q[:,indices,:],indices,args.block,n_pos)</span>
+<span class="line" id="L295"><a href="#L295">0295</a>             home_end=None</span>
+<span class="line" id="L296"><a href="#L296">0296</a>         print(&#x27;Muestras originales seleccionadas: %d/%d; umbral %.3f grados&#x27;%(len(indices),requested.shape[1]-offset,args.step_deg),flush=True)</span>
+<span class="line" id="L297"><a href="#L297">0297</a>         if offset: print(&#x27;Reanudacion manual desde muestra&#x27;,offset+1,flush=True)</span>
+<span class="line" id="L298"><a href="#L298">0298</a>         print(&#x27;Validando %d destinos secuenciales; no se supone simultaneidad.&#x27;%(path.shape[1]-1),flush=True)</span>
+<span class="line" id="L299"><a href="#L299">0299</a>         close_receivers()</span>
+<span class="line" id="L300"><a href="#L300">0300</a>         print(&quot;Recepcion cerrada durante preflight y confirmacion.&quot;,flush=True)</span>
+<span class="line" id="L301"><a href="#L301">0301</a>         audit_limits(path,&quot;Ruta secuencial&quot;)</span>
+<span class="line" id="L302"><a href="#L302">0302</a>         preflight(path,dt,h)</span>
+<span class="line" id="L303"><a href="#L303">0303</a>         if args.mode in (&#x27;planificar&#x27;,&#x27;home-preflight&#x27;): return</span>
+<span class="line" id="L304"><a href="#L304">0304</a>         require(args.confirmar_celda,&#x27;Se requiere --confirmar-celda&#x27;)</span>
+<span class="line" id="L305"><a href="#L305">0305</a>         require(input(&#x27;Celda despejada, parada fisica comun verificada. Escribe EJECUTAR SECUENCIAL: &#x27;).strip()==&#x27;EJECUTAR SECUENCIAL&#x27;,&#x27;Cancelado&#x27;)</span>
+<span class="line" id="L306"><a href="#L306">0306</a>         tol=np.deg2rad(.05)</span>
+<span class="line" id="L307"><a href="#L307">0307</a>         initial=actual.copy()</span>
+<span class="line" id="L308"><a href="#L308">0308</a>         def stationary_guard(pos, reference, limit, label):</span>
+<span class="line" id="L309"><a href="#L309">0309</a>             audit_limits(pos[:,None,:],label)</span>
+<span class="line" id="L310"><a href="#L310">0310</a>             dif=np.abs(pos-reference)</span>
+<span class="line" id="L311"><a href="#L311">0311</a>             i,j=np.unravel_index(np.argmax(dif),dif.shape)</span>
+<span class="line" id="L312"><a href="#L312">0312</a>             require(dif[i,j]&lt;=limit,</span>
+<span class="line" id="L313"><a href="#L313">0313</a>                     &#x27;%s: %s %s cambio %.5f grados (max %.3f)&#x27; %</span>
+<span class="line" id="L314"><a href="#L314">0314</a>                     (label,NAMES[i],JOINTS[j],np.rad2deg(dif[i,j]),np.rad2deg(limit)))</span>
+<span class="line" id="L315"><a href="#L315">0315</a>         from rtde_control import RTDEControlInterface</span>
+<span class="line" id="L316"><a href="#L316">0316</a>         close_receivers()</span>
+<span class="line" id="L317"><a href="#L317">0317</a>         for ip in ips:</span>
+<span class="line" id="L318"><a href="#L318">0318</a>             print(&#x27;Control RTDE:&#x27;,ip,flush=True); controls.append(RTDEControlInterface(ip))</span>
+<span class="line" id="L319"><a href="#L319">0319</a>         print(&#x27;Restableciendo telemetria tras abrir controles RTDE.&#x27;,flush=True)</span>
+<span class="line" id="L320"><a href="#L320">0320</a>         current=open_receivers()</span>
+<span class="line" id="L321"><a href="#L321">0321</a>         require(all(hasattr(c,&#x27;stopJ&#x27;) and hasattr(c,&#x27;moveJ&#x27;) for c in controls),&#x27;API RTDE sin moveJ/stopJ&#x27;)</span>
+<span class="line" id="L322"><a href="#L322">0322</a>         require(all(hasattr(r,&#x27;getTimestamp&#x27;) and hasattr(r,&#x27;getActualQd&#x27;) for r in receivers),&#x27;API RTDE sin telemetria necesaria&#x27;)</span>
+<span class="line" id="L323"><a href="#L323">0323</a>         stamps=[float(r.getTimestamp()) for r in receivers]; fresh=[time.monotonic()]*2</span>
+<span class="line" id="L324"><a href="#L324">0324</a>         def check_fresh(limit=None):</span>
+<span class="line" id="L325"><a href="#L325">0325</a>             limit=args.stale_s if limit is None else limit</span>
+<span class="line" id="L326"><a href="#L326">0326</a>             now=time.monotonic()</span>
+<span class="line" id="L327"><a href="#L327">0327</a>             for j,r in enumerate(receivers):</span>
+<span class="line" id="L328"><a href="#L328">0328</a>                 stamp=float(r.getTimestamp())</span>
+<span class="line" id="L329"><a href="#L329">0329</a>                 require(np.isfinite(stamp) and stamp&gt;=stamps[j],&#x27;Timestamp invalido: &#x27;+NAMES[j])</span>
+<span class="line" id="L330"><a href="#L330">0330</a>                 if stamp&gt;stamps[j]: stamps[j]=stamp; fresh[j]=now</span>
+<span class="line" id="L331"><a href="#L331">0331</a>                 require(now-fresh[j]&lt;limit,&#x27;Telemetria estancada %.0f ms: %s&#x27;%((now-fresh[j])*1000,NAMES[j]))</span>
+<span class="line" id="L332"><a href="#L332">0332</a>         actual=current.copy()</span>
+<span class="line" id="L333"><a href="#L333">0333</a>         check_fresh()</span>
+<span class="line" id="L334"><a href="#L334">0334</a>         # El resto de la ruta no cambia: solo revalidamos el nuevo prefijo hasta</span>
+<span class="line" id="L335"><a href="#L335">0335</a>         # el mismo HOME (o muestra de reanudacion), con ambos brazos en el modelo.</span>
+<span class="line" id="L336"><a href="#L336">0336</a>         anchor=home if args.resume_sample is None else q[:,offset,:]</span>
+<span class="line" id="L337"><a href="#L337">0337</a>         if args.resume_sample is not None:</span>
+<span class="line" id="L338"><a href="#L338">0338</a>             require(np.max(np.abs(actual-anchor))&lt;=np.deg2rad(args.resume_tol_deg),&#x27;Postura ya no coincide con muestra de reanudacion&#x27;)</span>
+<span class="line" id="L339"><a href="#L339">0339</a>         prefix,pl,pa=return_home(actual,anchor,args.step_deg)</span>
+<span class="line" id="L340"><a href="#L340">0340</a>         if args.resume_sample is not None:</span>
+<span class="line" id="L341"><a href="#L341">0341</a>             pl=[x.replace(&#x27;muestra 1,&#x27;,&#x27;muestra %d,&#x27;%(offset+1)).replace(&#x27; HOME &#x27;,&#x27; REANUDAR &#x27;) for x in pl]</span>
+<span class="line" id="L342"><a href="#L342">0342</a>         tail,tl,ta=sequential(anchor,q[:,indices,:],indices,args.block,n_pos)</span>
+<span class="line" id="L343"><a href="#L343">0343</a>         audit_limits(prefix,&#x27;Prefijo actualizado&#x27;)</span>
+<span class="line" id="L344"><a href="#L344">0344</a>         print(&#x27;Revalidando %d destinos iniciales desde postura RTDE actual.&#x27;%(len(pl)-1),flush=True)</span>
+<span class="line" id="L345"><a href="#L345">0345</a>         record(&#x27;REVALIDATE&#x27;,detail=&#x27;Cambio max desde lectura inicial %.5f grados&#x27;%np.rad2deg(np.max(np.abs(actual-initial))))</span>
+<span class="line" id="L346"><a href="#L346">0346</a>         preflight(prefix,dt,h)</span>
+<span class="line" id="L347"><a href="#L347">0347</a>         path=np.concatenate((prefix,tail[:,1:,:]),axis=1)</span>
+<span class="line" id="L348"><a href="#L348">0348</a>         labels=pl+tl[1:]; active=pa+ta[1:]</span>
+<span class="line" id="L349"><a href="#L349">0349</a>         home_end=prefix.shape[1]-1 if args.resume_sample is None else None</span>
+<span class="line" id="L350"><a href="#L350">0350</a>         audit_limits(path,&#x27;Ruta actualizada&#x27;)</span>
+<span class="line" id="L351"><a href="#L351">0351</a>         # No ignorar una conexion caducada durante la comprobacion geometrica.</span>
+<span class="line" id="L352"><a href="#L352">0352</a>         current=read(); check_fresh()</span>
+<span class="line" id="L353"><a href="#L353">0353</a>         stationary_guard(current,actual,tol,&#x27;Postura cambio despues de revalidar prefijo&#x27;)</span>
+<span class="line" id="L354"><a href="#L354">0354</a>         print(&#x27;Postura actual revalidada; %d destinos. Comenzando movimiento.&#x27;%(path.shape[1]-1),flush=True)</span>
+<span class="line" id="L355"><a href="#L355">0355</a>         # ---- Ejecucion por tramos: cada tramo es una racha de destinos del MISMO brazo,</span>
+<span class="line" id="L356"><a href="#L356">0356</a>         # recorrida de forma continua (servoJ) sobre la poligonal articular ya validada.</span>
+<span class="line" id="L357"><a href="#L357">0357</a>         tol_end=np.deg2rad(.1); TRK=np.deg2rad(5.); DEV=np.deg2rad(.5); DEV_T=np.deg2rad(.25); CORNER_SPLIT=.4</span>
+<span class="line" id="L358"><a href="#L358">0358</a>         SERVO_DT=.008; LOOK=args.lookahead; GAIN=300</span>
+<span class="line" id="L359"><a href="#L359">0359</a>         def guard(positions,i,other_ref,cmd,pts,label):</span>
+<span class="line" id="L360"><a href="#L360">0360</a>             audit_limits(positions[:,None,:],&#x27;Posicion durante tramo&#x27;)</span>
+<span class="line" id="L361"><a href="#L361">0361</a>             require(np.max(np.abs(positions[1-i]-other_ref))&lt;=tol,&#x27;El robot que debe estar quieto cambio de posicion: &#x27;+label)</span>
+<span class="line" id="L362"><a href="#L362">0362</a>             err=float(np.max(np.abs(positions[i]-cmd)))</span>
+<span class="line" id="L363"><a href="#L363">0363</a>             require(err&lt;=TRK,&#x27;Seguimiento perdido %.2f grados: %s&#x27;%(np.rad2deg(err),label))</span>
+<span class="line" id="L364"><a href="#L364">0364</a>             dev=poly_dev(positions[i],pts)</span>
+<span class="line" id="L365"><a href="#L365">0365</a>             require(dev&lt;=DEV,&#x27;Desviacion %.3f grados del tramo validado: %s&#x27;%(np.rad2deg(dev),label))</span>
+<span class="line" id="L366"><a href="#L366">0366</a>         def servo_run(i,pts,v,a,other_ref,label):</span>
+<span class="line" id="L367"><a href="#L367">0367</a>             ctrl=controls[i]</span>
+<span class="line" id="L368"><a href="#L368">0368</a>             seg=np.max(np.abs(np.diff(pts,axis=0)),axis=1)</span>
+<span class="line" id="L369"><a href="#L369">0369</a>             cum=np.concatenate(([0.],np.cumsum(seg))); S=float(cum[-1])</span>
+<span class="line" id="L370"><a href="#L370">0370</a>             T,s_of=trapezoid(S,v,a)</span>
+<span class="line" id="L371"><a href="#L371">0371</a>             def q_at(sv):</span>
+<span class="line" id="L372"><a href="#L372">0372</a>                 n=min(int(np.searchsorted(cum,sv,side=&#x27;right&#x27;))-1,len(seg)-1)</span>
+<span class="line" id="L373"><a href="#L373">0373</a>                 return pts[n]+(pts[n+1]-pts[n])*((sv-cum[n])/seg[n])</span>
+<span class="line" id="L374"><a href="#L374">0374</a>             full=np.zeros((2,6)); full[1-i]=other_ref</span>
+<span class="line" id="L375"><a href="#L375">0375</a>             st={&#x27;log&#x27;:0.,&#x27;next&#x27;:time.perf_counter()}</span>
+<span class="line" id="L376"><a href="#L376">0376</a>             def cycle(cmd):</span>
+<span class="line" id="L377"><a href="#L377">0377</a>                 require(ctrl.servoJ(cmd.tolist(),.5,.5,SERVO_DT,LOOK,GAIN),&#x27;servoJ rechazado: &#x27;+label)</span>
+<span class="line" id="L378"><a href="#L378">0378</a>                 positions=read(); check_fresh()</span>
+<span class="line" id="L379"><a href="#L379">0379</a>                 guard(positions,i,other_ref,cmd,pts,label)</span>
+<span class="line" id="L380"><a href="#L380">0380</a>                 now=time.monotonic()</span>
+<span class="line" id="L381"><a href="#L381">0381</a>                 if now-st[&#x27;log&#x27;]&gt;=.25:</span>
+<span class="line" id="L382"><a href="#L382">0382</a>                     full[i]=cmd; record(&#x27;TRACK&#x27;,full,label,flush=False); st[&#x27;log&#x27;]=now</span>
+<span class="line" id="L383"><a href="#L383">0383</a>                 st[&#x27;next&#x27;]+=SERVO_DT</span>
+<span class="line" id="L384"><a href="#L384">0384</a>                 if time.perf_counter()&gt;st[&#x27;next&#x27;]: st[&#x27;next&#x27;]=time.perf_counter()  # retraso: no acumular</span>
+<span class="line" id="L385"><a href="#L385">0385</a>                 else:</span>
+<span class="line" id="L386"><a href="#L386">0386</a>                     while time.perf_counter()&lt;st[&#x27;next&#x27;]: pass</span>
+<span class="line" id="L387"><a href="#L387">0387</a>                 return positions</span>
+<span class="line" id="L388"><a href="#L388">0388</a>             for n in range(1,max(1,int(np.ceil(T/SERVO_DT)))+1):</span>
+<span class="line" id="L389"><a href="#L389">0389</a>                 cycle(q_at(s_of(min(n*SERVO_DT,T))))</span>
+<span class="line" id="L390"><a href="#L390">0390</a>             final=pts[-1]; end=time.monotonic()+3.; stable=0</span>
+<span class="line" id="L391"><a href="#L391">0391</a>             while True:</span>
+<span class="line" id="L392"><a href="#L392">0392</a>                 positions=cycle(final)</span>
+<span class="line" id="L393"><a href="#L393">0393</a>                 qd=np.asarray(receivers[i].getActualQd(),dtype=float)</span>
+<span class="line" id="L394"><a href="#L394">0394</a>                 stable=stable+1 if (np.max(np.abs(positions[i]-final))&lt;=tol_end and np.max(np.abs(qd))&lt;.05) else 0</span>
+<span class="line" id="L395"><a href="#L395">0395</a>                 if stable&gt;=5: break</span>
+<span class="line" id="L396"><a href="#L396">0396</a>                 require(time.monotonic()&lt;end,&#x27;Fin de tramo no alcanzado: &#x27;+label)</span>
+<span class="line" id="L397"><a href="#L397">0397</a>             ctrl.servoStop(2.0)</span>
+<span class="line" id="L398"><a href="#L398">0398</a>             full[i]=final; record(&#x27;RUN_END&#x27;,full,label)</span>
+<span class="line" id="L399"><a href="#L399">0399</a>         def settle(i,target_full,label,v=.1,a=.5):</span>
+<span class="line" id="L400"><a href="#L400">0400</a>             # Ajuste fino al destino exacto validado (solo si hace falta) y confirmacion de llegada.</span>
+<span class="line" id="L401"><a href="#L401">0401</a>             measured=read(); check_fresh()</span>
+<span class="line" id="L402"><a href="#L402">0402</a>             distance=float(np.max(np.abs(target_full[i]-measured[i])))</span>
+<span class="line" id="L403"><a href="#L403">0403</a>             if distance&lt;=tol: return</span>
+<span class="line" id="L404"><a href="#L404">0404</a>             audit_limits(measured[:,None,:],&#x27;Posicion antes de ajuste final&#x27;)</span>
+<span class="line" id="L405"><a href="#L405">0405</a>             record(&#x27;COMMAND&#x27;,target_full,label+&#x27; ajuste final&#x27;)</span>
+<span class="line" id="L406"><a href="#L406">0406</a>             require(controls[i].moveJ(target_full[i].tolist(),v,a,True),&#x27;moveJ rechazado: &#x27;+label)</span>
+<span class="line" id="L407"><a href="#L407">0407</a>             deadline=time.monotonic()+max(10.,distance/v*4+10.)</span>
+<span class="line" id="L408"><a href="#L408">0408</a>             stable=0; last_stamp=None</span>
+<span class="line" id="L409"><a href="#L409">0409</a>             while True:</span>
+<span class="line" id="L410"><a href="#L410">0410</a>                 positions=read(); check_fresh()</span>
+<span class="line" id="L411"><a href="#L411">0411</a>                 audit_limits(positions[:,None,:],&#x27;Posicion durante ajuste final&#x27;)</span>
+<span class="line" id="L412"><a href="#L412">0412</a>                 require(np.max(np.abs(positions[1-i]-target_full[1-i]))&lt;=tol,&#x27;El robot que debe estar quieto cambio de posicion: &#x27;+label)</span>
+<span class="line" id="L413"><a href="#L413">0413</a>                 err=float(np.max(np.abs(positions[i]-target_full[i])))</span>
+<span class="line" id="L414"><a href="#L414">0414</a>                 require(err&lt;=distance+np.deg2rad(.15),&#x27;Ajuste final se aleja del destino: &#x27;+label)</span>
+<span class="line" id="L415"><a href="#L415">0415</a>                 qd=np.asarray(receivers[i].getActualQd(),dtype=float)</span>
+<span class="line" id="L416"><a href="#L416">0416</a>                 require(qd.shape==(6,) and np.isfinite(qd).all(),&#x27;Velocidad real invalida&#x27;)</span>
+<span class="line" id="L417"><a href="#L417">0417</a>                 stamp=float(receivers[i].getTimestamp())</span>
+<span class="line" id="L418"><a href="#L418">0418</a>                 if stamp!=last_stamp:</span>
+<span class="line" id="L419"><a href="#L419">0419</a>                     stable=stable+1 if (err&lt;=tol and np.max(np.abs(qd))&lt;.02) else 0</span>
+<span class="line" id="L420"><a href="#L420">0420</a>                     last_stamp=stamp</span>
+<span class="line" id="L421"><a href="#L421">0421</a>                 if stable&gt;=5: break</span>
+<span class="line" id="L422"><a href="#L422">0422</a>                 require(time.monotonic()&lt;deadline,&#x27;Ajuste final no alcanzado: %s; error %.5f grados&#x27;%(label,np.rad2deg(err)))</span>
+<span class="line" id="L423"><a href="#L423">0423</a>                 time.sleep(.005)</span>
+<span class="line" id="L424"><a href="#L424">0424</a>         t_run0=time.monotonic()</span>
+<span class="line" id="L425"><a href="#L425">0425</a>         total=path.shape[1]-1; k=1</span>
+<span class="line" id="L426"><a href="#L426">0426</a>         while k&lt;=total:</span>
+<span class="line" id="L427"><a href="#L427">0427</a>             if home_end is not None and k==home_end+1:</span>
+<span class="line" id="L428"><a href="#L428">0428</a>                 require(np.max(np.abs(read()-home))&lt;=tol,&#x27;HOME no alcanzado por ambos robots&#x27;)</span>
+<span class="line" id="L429"><a href="#L429">0429</a>                 check_fresh(); print(&#x27;HOME confirmado en ambos robots. Iniciando posicionamiento.&#x27;,flush=True)</span>
+<span class="line" id="L430"><a href="#L430">0430</a>             i=active[k]; other=1-i</span>
+<span class="line" id="L431"><a href="#L431">0431</a>             lim=total if (home_end is None or k&gt;home_end) else home_end</span>
+<span class="line" id="L432"><a href="#L432">0432</a>             k2=k</span>
+<span class="line" id="L433"><a href="#L433">0433</a>             while k2&lt;lim and active[k2+1]==i: k2+=1</span>
+<span class="line" id="L434"><a href="#L434">0434</a>             previous=path[:,k-1,:]</span>
+<span class="line" id="L435"><a href="#L435">0435</a>             measured=read(); check_fresh()</span>
+<span class="line" id="L436"><a href="#L436">0436</a>             require(np.max(np.abs(measured-previous))&lt;=tol,&#x27;Desviacion antes de movimiento: &#x27;+labels[k])</span>
+<span class="line" id="L437"><a href="#L437">0437</a>             is_return = home_end is not None and k&lt;=home_end</span>
+<span class="line" id="L438"><a href="#L438">0438</a>             sample_no=int(labels[k].split()[1].rstrip(&#x27;,&#x27;))</span>
+<span class="line" id="L439"><a href="#L439">0439</a>             v=min(VMAX,VMAX*args.home_speed) if sample_no&lt;=n_home+1 else min(VMAX,4.8*args.speed)</span>
+<span class="line" id="L440"><a href="#L440">0440</a>             a=args.accel</span>
+<span class="line" id="L441"><a href="#L441">0441</a>             if is_return or args.mode==&#x27;home&#x27;: v=min(v,.20); a=min(a,.40)</span>
+<span class="line" id="L442"><a href="#L442">0442</a>             raw=[measured[i]]+[path[i,kk] for kk in range(k,k2+1)]</span>
+<span class="line" id="L443"><a href="#L443">0443</a>             pts=[raw[0]]; pid=[None]</span>
+<span class="line" id="L444"><a href="#L444">0444</a>             for pp,kk in zip(raw[1:],range(k,k2+1)):</span>
+<span class="line" id="L445"><a href="#L445">0445</a>                 if np.max(np.abs(pp-pts[-1]))&gt;1e-9: pts.append(pp); pid.append(kk)</span>
+<span class="line" id="L446"><a href="#L446">0446</a>             pts=np.array(pts)</span>
+<span class="line" id="L447"><a href="#L447">0447</a>             # El filtro de servoJ recorta las esquinas: se corta el tramo en esquinas muy</span>
+<span class="line" id="L448"><a href="#L448">0448</a>             # pronunciadas y se limita v segun la esquina mas fuerte para acotar ese recorte.</span>
+<span class="line" id="L449"><a href="#L449">0449</a>             dmax=0.</span>
+<span class="line" id="L450"><a href="#L450">0450</a>             if len(pts)&gt;2:</span>
+<span class="line" id="L451"><a href="#L451">0451</a>                 dv=np.diff(pts,axis=0); ln=np.max(np.abs(dv),axis=1); tv=dv/ln[:,None]</span>
+<span class="line" id="L452"><a href="#L452">0452</a>                 dd=np.max(np.abs(np.diff(tv,axis=0)),axis=1)</span>
+<span class="line" id="L453"><a href="#L453">0453</a>                 cut=np.nonzero(dd&gt;CORNER_SPLIT)[0]</span>
+<span class="line" id="L454"><a href="#L454">0454</a>                 if len(cut):</span>
+<span class="line" id="L455"><a href="#L455">0455</a>                     pts=pts[:cut[0]+2]; k2=pid[cut[0]+1]; dd=dd[:cut[0]]</span>
+<span class="line" id="L456"><a href="#L456">0456</a>                 dmax=float(dd.max()) if len(dd) else 0.</span>
+<span class="line" id="L457"><a href="#L457">0457</a>             if dmax&gt;0: v=min(v,DEV_T/(1.5*LOOK*dmax))</span>
+<span class="line" id="L458"><a href="#L458">0458</a>             S=float(np.sum(np.max(np.abs(np.diff(pts,axis=0)),axis=1))) if len(pts)&gt;1 else 0.</span>
+<span class="line" id="L459"><a href="#L459">0459</a>             tag=&#x27;%s -&gt; %s&#x27;%(labels[k],labels[k2])</span>
+<span class="line" id="L460"><a href="#L460">0460</a>             if S&lt;=tol:</span>
+<span class="line" id="L461"><a href="#L461">0461</a>                 print(&#x27;Ya dentro de tolerancia (sin ordenar movimiento): &#x27;+tag,flush=True)</span>
+<span class="line" id="L462"><a href="#L462">0462</a>             else:</span>
+<span class="line" id="L463"><a href="#L463">0463</a>                 print(&#x27;%d/%d %s: %d puntos, %.2f grados, v=%.2f rad/s a=%.2f&#x27;%(k2,total,tag,len(pts)-1,np.rad2deg(S),v,a),flush=True)</span>
+<span class="line" id="L464"><a href="#L464">0464</a>                 audit_limits(measured[:,None,:],&#x27;Posicion antes de orden&#x27;)</span>
+<span class="line" id="L465"><a href="#L465">0465</a>                 record(&#x27;COMMAND&#x27;,path[:,k2,:],tag)</span>
+<span class="line" id="L466"><a href="#L466">0466</a>                 servo_run(i,pts,v,a,path[other,k],tag)</span>
+<span class="line" id="L467"><a href="#L467">0467</a>                 settle(i,path[:,k2,:],labels[k2])</span>
+<span class="line" id="L468"><a href="#L468">0468</a>             last_ok=labels[k2]</span>
+<span class="line" id="L469"><a href="#L469">0469</a>             k=k2+1</span>
+<span class="line" id="L470"><a href="#L470">0470</a>         print(&#x27;Tiempo de movimiento: %.1f s&#x27;%(time.monotonic()-t_run0),flush=True)</span>
+<span class="line" id="L471"><a href="#L471">0471</a>         if home_end is not None and home_end==path.shape[1]-1:</span>
+<span class="line" id="L472"><a href="#L472">0472</a>             require(np.max(np.abs(read()-home))&lt;=tol,&#x27;HOME no alcanzado por ambos robots&#x27;)</span>
+<span class="line" id="L473"><a href="#L473">0473</a>             check_fresh(); print(&#x27;HOME confirmado en ambos robots.&#x27;,flush=True)</span>
+<span class="line" id="L474"><a href="#L474">0474</a>         print(&#x27;Recorrido secuencial terminado. No se conserva el ritmo musical.&#x27;)</span>
+<span class="line" id="L475"><a href="#L475">0475</a>     except BaseException as e:</span>
+<span class="line" id="L476"><a href="#L476">0476</a>         if controls: stop()</span>
+<span class="line" id="L477"><a href="#L477">0477</a>         if last_ok:</span>
+<span class="line" id="L478"><a href="#L478">0478</a>             if &#x27; HOME &#x27; in last_ok:</span>
+<span class="line" id="L479"><a href="#L479">0479</a>                 print(&#x27;Ultimo destino confirmado: %s (fase HOME). Repetir sin --resume-sample.&#x27;%last_ok,flush=True)</span>
+<span class="line" id="L480"><a href="#L480">0480</a>             else:</span>
+<span class="line" id="L481"><a href="#L481">0481</a>                 print(&#x27;Ultimo destino confirmado: %s. Para continuar: modo resume-info y luego --resume-sample %s --resume-tol-deg 3&#x27;%(last_ok,last_ok.split()[1].rstrip(&#x27;,&#x27;)),flush=True)</span>
+<span class="line" id="L482"><a href="#L482">0482</a>         try: record(&quot;ABORT&quot;,detail=str(e))</span>
+<span class="line" id="L483"><a href="#L483">0483</a>         except Exception: pass</span>
+<span class="line" id="L484"><a href="#L484">0484</a>         raise</span>
+<span class="line" id="L485"><a href="#L485">0485</a>     finally:</span>
+<span class="line" id="L486"><a href="#L486">0486</a>         if controls: stop()</span>
+<span class="line" id="L487"><a href="#L487">0487</a>         for c in controls:</span>
+<span class="line" id="L488"><a href="#L488">0488</a>             try: c.stopScript()</span>
+<span class="line" id="L489"><a href="#L489">0489</a>             except Exception as e: print(&#x27;No se confirmo stopScript:&#x27;,e)</span>
+<span class="line" id="L490"><a href="#L490">0490</a>             try: c.disconnect()</span>
+<span class="line" id="L491"><a href="#L491">0491</a>             except Exception: pass</span>
+<span class="line" id="L492"><a href="#L492">0492</a>         close_receivers()</span>
+<span class="line" id="L493"><a href="#L493">0493</a>         log.close()</span>
+<span class="line" id="L494"><a href="#L494">0494</a> </span>
+<span class="line" id="L495"><a href="#L495">0495</a> </span>
+<span class="line" id="L496"><a href="#L496">0496</a> def main():</span>
+<span class="line" id="L497"><a href="#L497">0497</a>     p=argparse.ArgumentParser(description=__doc__)</span>
+<span class="line" id="L498"><a href="#L498">0498</a>     p.add_argument(&#x27;--version&#x27;,action=&#x27;version&#x27;,version=&#x27;Chelo R65 - RTDE directo, tramos servoJ por bloques; posicionamiento arco-&gt;dedo&#x27;)</span>
+<span class="line" id="L499"><a href="#L499">0499</a>     p.add_argument(&#x27;mode&#x27;,choices=[&#x27;info&#x27;,&#x27;check&#x27;,&#x27;montar&#x27;,&#x27;home&#x27;,&#x27;planificar&#x27;,&#x27;home-preflight&#x27;,&#x27;posicionar&#x27;,&#x27;real&#x27;,&#x27;resume-info&#x27;,&#x27;audit&#x27;],nargs=&#x27;?&#x27;,default=&#x27;info&#x27;)</span>
+<span class="line" id="L500"><a href="#L500">0500</a>     p.add_argument(&#x27;--ip-arco&#x27;,default=&#x27;192.168.3.74&#x27;); p.add_argument(&#x27;--ip-disco&#x27;,default=&#x27;192.168.3.73&#x27;)</span>
+<span class="line" id="L501"><a href="#L501">0501</a>     p.add_argument(&#x27;--home-speed&#x27;,type=float,default=.5); p.add_argument(&#x27;--speed&#x27;,type=float,default=.05); p.add_argument(&#x27;--accel&#x27;,type=float,default=.8)</span>
+<span class="line" id="L502"><a href="#L502">0502</a>     p.add_argument(&#x27;--step-deg&#x27;,type=float,default=1.0)</span>
+<span class="line" id="L503"><a href="#L503">0503</a>     p.add_argument(&#x27;--block&#x27;,type=int,default=10)</span>
+<span class="line" id="L504"><a href="#L504">0504</a>     p.add_argument(&#x27;--vmax&#x27;,type=float,default=.35)</span>
+<span class="line" id="L505"><a href="#L505">0505</a>     p.add_argument(&#x27;--stale-s&#x27;,type=float,default=.5)</span>
+<span class="line" id="L506"><a href="#L506">0506</a>     p.add_argument(&#x27;--lookahead&#x27;,type=float,default=.06)</span>
+<span class="line" id="L507"><a href="#L507">0507</a>     p.add_argument(&#x27;--resume-tol-deg&#x27;,type=float,default=.05)</span>
+<span class="line" id="L508"><a href="#L508">0508</a>     p.add_argument(&#x27;--log-dir&#x27;,default=None)</span>
+<span class="line" id="L509"><a href="#L509">0509</a>     p.add_argument(&#x27;--resume-sample&#x27;,type=int,default=None)</span>
+<span class="line" id="L510"><a href="#L510">0510</a>     p.add_argument(&#x27;--confirmar-celda&#x27;,action=&#x27;store_true&#x27;)</span>
+<span class="line" id="L511"><a href="#L511">0511</a>     args=p.parse_args(); require(.2&lt;=args.step_deg&lt;=1.0,&#x27;Paso permitido 0.2 a 1.0 grados&#x27;); require(0&lt;args.home_speed&lt;=1 and 0&lt;args.speed&lt;=.25 and 0&lt;args.accel&lt;=1.5,&#x27;Factores invalidos&#x27;); require(1&lt;=args.block&lt;=40 and 0&lt;args.vmax&lt;=.6 and .1&lt;=args.stale_s&lt;=3 and .03&lt;=args.lookahead&lt;=.2 and .05&lt;=args.resume_tol_deg&lt;=10,&#x27;Parametros fuera de rango&#x27;)</span>
+<span class="line" id="L512"><a href="#L512">0512</a>     q,dt,h,n=load_path(); print(&#x27;HOME: %d; cancion: %d; total: %d&#x27;%(n+1,q.shape[1]-n,q.shape[1]))</span>
+<span class="line" id="L513"><a href="#L513">0513</a>     audit_limits(q,&#x27;MAT completo&#x27;,report=True)</span>
+<span class="line" id="L514"><a href="#L514">0514</a>     if args.mode in (&#x27;info&#x27;,&#x27;audit&#x27;): return</span>
+<span class="line" id="L515"><a href="#L515">0515</a>     real(args,q,dt,h,n)</span>
+<span class="line" id="L516"><a href="#L516">0516</a> </span>
+<span class="line" id="L517"><a href="#L517">0517</a> if __name__==&#x27;__main__&#x27;: main()</span></pre></html>
