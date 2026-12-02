@@ -1,2 +1,0 @@
-host_iso,event,robot,ip,controller_s,robot_mode,safety_mode,q_deg,target_q_deg,command_deg,qd_rad_s,current_A,speed_scaling,target_speed_fraction,detail
-2026-11-27T12:32:18.334,ABORT,ARCO,192.168.3.74,,,,,,,,,,,
