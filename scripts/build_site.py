@@ -11,6 +11,10 @@ if OUT.exists():
     shutil.rmtree(OUT)
 shutil.copytree(ROOT / 'docs', OUT)
 assets = OUT / 'assets'
+# El reporte publica exclusivamente los dos programas principales.
+for old_view in (OUT / 'fuentes').glob('*.html'):
+    if old_view.name not in {'modelo_final_final.m.html', 'chelo_real_final.py.html'}:
+        old_view.unlink()
 # Descargar siempre los scripts principales de esta revisión del repositorio.
 (OUT / 'descargas').mkdir(exist_ok=True)
 for filename in ('modelo_final_final.m', 'chelo_real_final.py'):
