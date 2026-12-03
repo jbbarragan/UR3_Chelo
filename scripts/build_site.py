@@ -11,6 +11,18 @@ if OUT.exists():
     shutil.rmtree(OUT)
 shutil.copytree(ROOT / 'docs', OUT)
 assets = OUT / 'assets'
+# Descargar siempre los scripts principales de esta revisión del repositorio.
+(OUT / 'descargas').mkdir(exist_ok=True)
+for filename in ('modelo_final_final.m', 'chelo_real_final.py'):
+    original = ROOT / filename
+    if not original.is_file():
+        raise RuntimeError('Falta el código principal: ' + filename)
+    shutil.copy2(original, OUT / 'descargas' / filename)
+    # El visor y la descarga comparten exactamente la misma fuente.
+    lines = original.read_text(encoding='utf-8').splitlines()
+    numbered = '\n'.join(f'<span class="line" id="L{i}"><a href="#L{i}">{i:04}</a> {html.escape(line)}</span>' for i, line in enumerate(lines, 1))
+    view = f'<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>{filename}</title><style>body{{margin:30px;background:#faf9f5;color:#263f33;font:14px monospace}}a{{color:#35604a}}pre{{line-height:1.7;overflow:auto}}.line{{display:block}}.line:target{{background:#dce6cd}}</style></head><body><a href="../index.html">← Reporte</a> · <a href="../descargas/{filename}" download="{filename}">Descargar código</a><h1>{filename}</h1><pre>{numbered}</pre></body></html>'
+    (OUT / 'fuentes' / (filename + '.html')).write_text(view, encoding='utf-8')
 
 def find_video(stem):
     # La versión del repositorio prevalece sobre la copia incluida en docs.

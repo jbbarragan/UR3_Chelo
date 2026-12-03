@@ -6,8 +6,10 @@ CSV y cachés Python. No modifica el control de los robots.
 
 ## Actualizar tu repositorio existente
 
-1. Copia el contenido de esta carpeta en la raíz de tu clon del repositorio.
-   Combina las carpetas; no borres el clon ni los videos que ya tienes ahí.
+1. Para actualizar el reporte, copia `docs`, `scripts`, `.github/workflows/reporte-pages.yml`,
+   `.gitignore` y este LEEME en la raíz de tu clon. Combina las carpetas y acepta
+   reemplazar esos archivos. Conserva tus scripts de robot, MAT y videos actuales.
+   El paquete también incluye los originales recibidos como referencia.
 2. Conserva `movimiento_final.mp4` (simulación) y `movimiento_real.mp4` (movimiento
    real). El constructor los busca en la raíz y subcarpetas del repositorio.
    Acepta MP4, WebM, MOV y M4V; los dos últimos se convierten con FFmpeg.
@@ -67,3 +69,25 @@ MATLAB, RoboDK ni RTDE durante la construcción o el despliegue.
 
 Guía oficial de despliegue:
 https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages
+
+## Diseño editorial · actualización 3 de diciembre de 2026
+
+Barra lateral verde con búsqueda de secciones, tipografía serif en títulos,
+impresión de la sección visible y botones de descarga de los dos programas.
+La sección «Cómo se obtiene la trayectoria» explica notas, referencias de TCP,
+IK/LM, validación, HOME y los valores comprobados en los MAT.
+
+`build_site.py` copia los scripts de la raíz a `_site/descargas/` y genera sus
+visores desde esos mismos bytes. No ejecuta los programas del robot.
+`docs/descargas/` contiene las copias de los archivos entregados para consulta
+local; en el despliegue prevalecen los archivos de la raíz del repositorio.
+
+Después de copiar la actualización, ejecuta desde la raíz del clon:
+
+```powershell
+git add docs scripts .github/workflows/reporte-pages.yml .gitignore LEEME_REPORTE.md
+git commit -m "Actualizar reporte UR3 con diseno editorial y descargas"
+git push origin master
+```
+
+Espera a que «Publicar reporte UR3» termine en verde antes de abrir la web.

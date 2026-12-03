@@ -1,4 +1,4 @@
-<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>modelo_final_final.m</title><style>body{margin:32px;background:#f6f4ef;color:#222;font:14px monospace}a{color:#796347}pre{line-height:1.6}.line{display:block}.line:target{background:#ead4a9}</style><a href="../index.html">← Reporte</a><h1>modelo_final_final.m</h1><pre><span class="line" id="L1"><a href="#L1">0001</a> function modelo_final_final(modo, contacto)</span>
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>modelo_final_final.m</title><style>body{margin:30px;background:#faf9f5;color:#263f33;font:14px monospace}a{color:#35604a}pre{line-height:1.7;overflow:auto}.line{display:block}.line:target{background:#dce6cd}</style></head><body><a href="../index.html">← Reporte</a> · <a href="../descargas/modelo_final_final.m" download="modelo_final_final.m">Descargar código</a><h1>modelo_final_final.m</h1><pre><span class="line" id="L1"><a href="#L1">0001</a> function modelo_final_final(modo, contacto)</span>
 <span class="line" id="L2"><a href="#L2">0002</a> if nargin==0, modo=&#x27;montar&#x27;; end</span>
 <span class="line" id="L3"><a href="#L3">0003</a> if nargin&lt;2, contacto=&#x27;borde&#x27;; end</span>
 <span class="line" id="L4"><a href="#L4">0004</a> assert(any(strcmpi(modo,{&#x27;montar&#x27;,&#x27;tocar&#x27;,&#x27;planificar&#x27;})), &#x27;Solo montar, planificar (visualizar HOME guardado) o tocar.&#x27;);</span>
@@ -434,4 +434,4 @@
 <span class="line" id="L434"><a href="#L434">0434</a>     u = rv / theta;</span>
 <span class="line" id="L435"><a href="#L435">0435</a>     Ux = [0 -u(3) u(2); u(3) 0 -u(1); -u(2) u(1) 0];</span>
 <span class="line" id="L436"><a href="#L436">0436</a>     R = eye(3) + sin(theta) * Ux + (1 - cos(theta)) * (Ux * Ux);</span>
-<span class="line" id="L437"><a href="#L437">0437</a> end</span></pre></html>
+<span class="line" id="L437"><a href="#L437">0437</a> end</span></pre></body></html>
